@@ -24,8 +24,9 @@ follow it. Read more than one when the work spans them.
 
 ## How to read the skills
 
-- They are field notes from one airport project and one terminal model. "Observed" marks a behaviour seen
-  once. Check the installed SDK documentation before relying on a rule.
+- They are field notes from one airport project and one terminal model. Check the installed SDK
+  documentation before relying on a rule.
+- Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 - They name capabilities, not tools: run a shell command, take a screenshot, send keys to a window, start a
   background task, fetch a public page. Use whatever your environment provides for each.
 - "The owner" is the person the scenery is made for. Decisions marked as the owner's are not yours to make.

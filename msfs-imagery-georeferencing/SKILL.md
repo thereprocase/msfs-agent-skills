@@ -5,11 +5,13 @@ description: Register outside aerial imagery to the simulator's own aerial image
 
 # Imagery georeferencing
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
 the scenery is made for; decisions marked as the owner's are not the agent's to make.
 
-Imagery is reference only: read positions, counts and colours from it. No pixel of it goes into a texture or
-a package, and it stays out of version control. Add the ignore rule before the first fetch.
+Imagery is reference only: read positions, counts and colours from it. No pixel of third-party or reference imagery goes into a texture, tile or package.
+It stays out of version control. Add the ignore rule before the first fetch.
 
 ## 1. Reference: the simulator's bare image
 
@@ -17,10 +19,10 @@ a package, and it stays out of version control. Add the ignore rule before the f
   (transparent), markings, lights, aprons, painted elements, projected meshes, road ribbons, taxi graph.
   Hiding aprons alone is not enough: each of the others was at some point mistaken for the aerial image. Keep
   the airport element and make the runway transparent, or the stock runway returns. The Scenery Editor's
-  visibility toggles should do this without a rebuild (not yet tried); a strip-and-restore script worked. To
+  visibility toggles should do this without a rebuild (untested); a strip-and-restore script worked. To
   strip sources by script, copy the sources first, edit the
   copy or restore from the backup afterwards, and never commit the stripped state.
-- Observed cost of skipping this: half a day of control points matched against add-on paint.
+- Cost of skipping this in one project: half a day of control points matched against add-on paint.
 - Survey: nadir captures on a grid at fixed altitude, fixed field of view, 20 percent overlap, poses saved.
 - The camera's field of view value is the vertical one and applies to the 3D view area, not the whole
   window. Calibrate scale with two markers a known distance apart, or by moving the camera a known distance.
@@ -49,6 +51,7 @@ Frames from a fixed altitude are not orthographic: ground height varies, so feat
 - Paint may have been repainted. Keep paint points out of the fit and use them as an independent check.
 - Manual picks are the baseline. A split-screen page (two panes, linked pan and zoom, click the same feature
   in each) gets a person through a dozen pairs in minutes. Pre-shift one pane by the current fit so misfit is visible.
+  Bind any local helper page to 127.0.0.1 or another private interface only; it has no authentication.
 - Automatic matches seeded from manual pairs must each be looked at on a contact sheet before use. Match on
   edge strength to reduce season and exposure effects. Repeating paint (centreline stripes at a fixed pitch)
   yields false matches one period off, so anchor on unique features first.

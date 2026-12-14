@@ -5,6 +5,8 @@ description: Take a building model from glTF to a buildable Microsoft Flight Sim
 
 # Model export and packaging
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
 the scenery is made for; decisions marked as the owner's are not the agent's to make.
 
@@ -78,6 +80,9 @@ Slot names are from the SDK page "Texture XML Properties".
   <Attribute name="ExcludeDetectedBuildings" guid="{5C1A2387-1F07-47DF-A569-962CF6258E55}" type="UINT8" value="1"/>
   <Attribute name="ExcludeMSBuildings" guid="{F78A3074-8AD5-4B8B-92C4-C1C948BB7AA5}" type="UINT8" value="1"/>
   <Attribute name="ExcludeOSMBuildings" guid="{F3C2635D-9F2F-458F-8663-90B3837BED09}" type="UINT8" value="1"/>
+  <!-- Set FlattenMode explicitly. Which value disables flattening is disputed (the SDK table says 1; one
+       test suggested the reverse): test on sloping ground before relying on it. -->
+  <Attribute name="FlattenMode" guid="{065e9d4d-6984-4d2a-91fd-3c33c4f53b22}" type="UINT8" value="1"/>
   <Vertex .../>
 </Polygon>
 ```
@@ -96,8 +101,7 @@ Slot names are from the SDK page "Texture XML Properties".
   writing to `Scenery\<name>\scenery\`.
 - Sources under `PackageSources/ModelLib/` and `PackageSources/Scenery/<name>/scenery/`.
 - Generate the whole project from the exported glTF with one script, so it is never edited by hand.
-- Keep one material-library asset group per package. Observed: a second group's materials drew magenta when
-  loaded from the Community folder (where the simulator loads add-on packages from).
+- Observed: after a live build in a fresh session, the package's pavement materials drew magenta while a second material library in the same package drew normally. Whether two material-library groups play a part is untested. Test the release build loaded from the Community folder (where the simulator loads add-on packages from), not only in the Project Editor.
 - Ignore build outputs (`Packages/`, `PackagesMetadata/`, `_PackageInt/`) in version control.
 
 ## Jetways

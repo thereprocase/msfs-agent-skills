@@ -5,8 +5,10 @@ description: Author ground materials, aprons and feathered patches over the simu
 
 # Ground materials and patches
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
-the scenery is made for; decisions marked as the owner's are not the agent's to make.
+the scenery is made for; decisions marked as the owner's are not the agent's to make. A "print" is an object or mark printed in the aerial image.
 
 ## Materials
 
@@ -55,8 +57,8 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 ## Hiding repetition
 
 - Use large tiles (tens of metres) for mottled surfaces. A 12 m mottled tile read as a pattern from 150 m;
-  48 m did not. Observed once: a 48 m tile showed a straight seam although the texture wrapped (cause not
-  established; the simulator may restart ground UVs), so check for one and carry variation across large open
+  48 m did not. Observed: a 48 m tile showed a straight seam although the texture wrapped (cause
+  unknown; the simulator may restart ground UVs), so check for one and carry variation across large open
   areas with soft-edged patches rather than ever larger tiles.
 - Generate textures from band-limited noise: filter white noise, scale each octave to unit spread before
   weighting (an unscaled sum is dominated by its finest octave). No stamped shapes: a blob that appears once

@@ -5,6 +5,8 @@ description: Drive Microsoft Flight Simulator 2024's DevMode windows by script a
 
 # Simulator automation and capture
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: "the owner" is the person the scenery is made for; the simulator usually runs on their desktop.
 
 ## Driving the UI
@@ -13,8 +15,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
 - Menu positions scale with the window size. Positions measured at one size are wrong at another. Take a
   screenshot after opening a menu and read the entry positions before clicking.
 - Before every click confirm that exactly one window matches and that the window under the cursor is the
-  target. A modal error box becomes the main window: stop unless a dialog is expected. Observed: two stray
-  clicks landed in another application.
+  target. A modal error box becomes the main window: stop unless a dialog is expected. In one session two
+  stray clicks landed in another application.
 - Observed: menu positions measured at another window size opened the Air Traffic Editor in place of the
   Project Editor.
 - Find buttons by colour, layout or reading the caption in the screenshot, not by fixed position. A script
@@ -33,7 +35,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
 - Use the simulator's camera API with an exact world altitude. Measure ground height in the simulator and
   add the clearance. Observed: the above-ground option enabled a collision clamp and returned similar
   altitudes for 2.4 m and 55 m requests.
-- Never take ground height from a probe over a roof. A projected test swatch shifted the returned elevation by 2 m (observed).
+- Take ground height from a probe over open ground, never over a roof. Objects and projected meshes under
+  the probe may change the returned value (not measured).
 - Re-assert the pose every second while the frame settles, and fail the capture if the camera was not held
   at the shot. Read the last readback; earlier rows can describe the parking stand.
 - Camera state 2 means the script owns the camera. State 16 still shows the aircraft and accepts telemetry,
@@ -57,6 +60,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
 
 ## Safety
 
-- Stop only processes you started, by process ID.
+- Tell the owner before taking control of the mouse or keyboard. Stop on any user input. Send keys only
+  after confirming the foreground window title.
+- Stop only processes you started, by process ID. Never kill by name pattern.
 - Never click through a permission, update or error dialog you did not expect; report it.
-- If a local helper page is served for picking points or reviewing images, bind it to a private interface; it has no authentication.
+- Bind any local helper page to 127.0.0.1 or another private interface only; it has no authentication.

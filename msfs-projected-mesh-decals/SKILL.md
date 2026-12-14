@@ -5,6 +5,8 @@ description: Lay a unique, non-repeating picture or marking on the ground in Mic
 
 # Projected mesh decals
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
 the scenery is made for; decisions marked as the owner's are not the agent's to make.
 
@@ -44,7 +46,7 @@ tiling apron underneath for the surface type and the feathered outer edge.
 
 ## Painting the picture
 
-- Read positions from registered imagery; generate the pixels. Do not copy imagery pixels into the texture.
+- Read positions from registered imagery; generate the pixels. No pixel of third-party or reference imagery goes into a texture, tile or package.
 - Compose from distance fields: distance to a polyline for lanes and trenches, inside tests for areas,
   two offset ridges for wheel ruts.
 - Features need more contrast than looks right in a flat preview; tracks at a few percent vanish in the simulator.
@@ -68,13 +70,9 @@ tiling apron underneath for the surface type and the feathered outer edge.
 - Projected meshes render at their authored colour. Ground materials may not: grass and gravel materials
   rendered about twice as bright as their texture value, so measure before matching one to the other.
   Further reading: `msfs-ground-materials-and-patches`.
-- On ordinary models, neither vertex-colour alpha nor texture alpha with `BLEND` faded an edge in testing;
-  the surface drew solid. Paint the feather into the ground picture instead.
-- The simulator keeps a loaded texture for the session under its file name. A changed texture with the same
-  name does not show. Give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`)
-  so that names and GUIDs change.
-- Native painted polygons and a standalone decal used for small marks compiled but drew nothing; projected
-  meshes inside the airport element drew (observed).
+- On ordinary models, neither vertex-colour alpha nor texture alpha with `BLEND` faded an edge in testing; the surface drew solid. Paint the feather into the ground picture instead.
+- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
+- A native painted polygon used for small marks compiled but drew nothing; a projected mesh inside the airport element drew (observed). A standalone decal also drew nothing (observed).
 - Opaque aprons laid over a road erased its paint or left banded seams; projected ribbons did not (observed).
 - For a road picture built from several image dates, a per-pixel median over the dates removes vehicles
   before positions are read from it.

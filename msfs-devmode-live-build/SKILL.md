@@ -5,6 +5,8 @@ description: Build and inspect scenery in a running Microsoft Flight Simulator 2
 
 # DevMode live build
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
 the scenery is made for. The Project Editor builds packages; the Scenery Editor is a separate DevMode panel
 that shows and edits the contents of one asset group.
@@ -28,32 +30,27 @@ Use the external package tool only for release builds; it starts its own simulat
 - A builder error log can persist from an older failure; check its timestamp.
 - Large models may be stored compressed in the compiled model library, so a small library file is not by
   itself a sign of a failed compile.
-- Adding an asset group to the package definition needs Project > Open recent again, then Build All.
-- After retiring a scenery source file, delete its stale compiled file from the output folder (list it
-  first) before rebuilding.
+- Adding an asset group to the package definition needs Project Editor > Project > Open Recent again, then Build All.
+- After retiring a scenery source file, delete its stale compiled file before rebuilding: only that file,
+  inside `<project>/_PackageInt/` or the package output folder, after listing its full path.
 
 ## Caching
 
-- The simulator keeps a loaded texture for the session under its file name. A changed texture with the same
-  name does not show. Give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`)
-  so that names and GUIDs change. Delete only the superseded texture and model files that you created,
-  after listing them. Return to plain names before a release.
+- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
 - Model geometry reloaded on Build All in the cases tested.
 - With live reload on, the simulator holds files open: write a shared texture once per export, not once per model.
 - Closing a trial project leaves its assets visible. Restart the simulator for a clean baseline.
 - Observed: rebuilt aerial tiles appeared only after DevMode > Tools > Teleport Window was used to go to a
   distant airport and back. A camera move, or a 90 km aircraft move through the API held for 45 s, did not
-  refresh them. In a later session, tiles added during the session never drew; cause untested. Judge tiles
+  refresh them. In a later session, tiles added during the session never drew; cause unknown. Judge tiles
   after a cold start. Further reading: `msfs-aerial-tiles`.
 
 ## Magenta pavement (observed)
 
 - After a live build in a fresh session, pavement drawn with the package's own materials rendered magenta.
   Loading the airport asset group once in the Scenery Editor (Project Inspector > Load in Editor) and closing
-  it fixed it for the session. Cause not established.
-- A second material-library asset group's materials drew magenta when the package was loaded from the
-  Community folder. Keep one material-library group per package, and test the release build loaded from
-  Community, not only in the Project Editor.
+  it fixed it for the session. Cause unknown.
+- Observed: after a live build in a fresh session, the package's pavement materials drew magenta while a second material library in the same package drew normally. Whether two material-library groups play a part is untested. Test the release build loaded from the Community folder (where the simulator loads add-on packages from), not only in the Project Editor.
 - Never save from the Scenery Editor when the airport XML is hand-written: it reported unknown elements and
   a save rewrites the file from what the editor understood.
 - Turn the developer camera off afterwards; captures through the camera API failed to acquire the camera while it was on.
@@ -63,27 +60,26 @@ Use the external package tool only for release builds; it starts its own simulat
 - Observed: deleting a scenery source file the editor had loaded made every later build fail with
   "CompileMemory failed". Leave an empty valid file (`<FSData version="9.0"></FSData>`) in its place.
 - "CompileMemory failed" also followed a build started while sources were still being written, a bulk
-  re-export (which needs a second Build All) and a test swatch in the package (cause not found). Do not take
+  re-export (which needs a second Build All) and a test swatch in the package (cause unknown). Do not take
   the message as proof of a deleted file. The log may say output files could not be opened for writing.
 - Seen repeatedly: each edit of a large heightmap source file made the editor unresponsive for three to four
   minutes, then it recovered. Keep such files out of the live loop.
-- Move superseded generator scripts out of the tree. Observed: a stale pipeline run overwrote hand-made models.
+- Move superseded generator scripts that you created into `<project>/_archive/`, listing them first. Ask the owner before moving anything else. In one project a stale generator run overwrote hand-made output.
 
 ## Hangs
 
 - "Not responding" is not a crash. Check CPU use and wait several minutes before acting.
-- Stop only a simulator process you started, by process ID, after confirming its name and start time. Never
-  kill by name pattern.
-- After stopping, wait until no simulator process exists before launching again. Observed: a launch script
-  mistook the dying process for the new one.
+- Stop only processes you started, by process ID. Never kill by name pattern. Confirm the process name and start time first.
+- After stopping, wait until no simulator process exists before launching again. In one session a launch
+  script mistook the dying process for the new one.
 - After restart: load the flight, confirm the aircraft is parked and paused (not airborne), set the date,
   reopen the project. Slew mode left on by a teleport blocked camera captures until it was switched off.
 
 ## Captures
 
 - Fixed poses (latitude, longitude, altitude, pitch, heading, field of view) make captures comparable.
-- Before concluding that a change did nothing, capture close and low. Observed: a 5 m mound was missed from
-  150 m away and reported as absent.
+- Before concluding that a change did nothing, capture close and low. In one session a 5 m mound was missed
+  from 150 m away and reported as absent.
 - Scenery objects of a new package were not drawn for a camera moved to a place 100 km from the aircraft;
   they drew once the aircraft itself was teleported there (observed).
 - One capture per question. Name files for what they show.

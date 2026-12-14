@@ -5,6 +5,8 @@ description: Change terrain height in Microsoft Flight Simulator 2024 scenery wi
 
 # Terraforming
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
 the scenery is made for; decisions marked as the owner's are not the agent's to make. Falloff is the distance over which a flattening polygon blends back to the surrounding terrain.
 
@@ -14,7 +16,7 @@ A flattening Polygon in its own scenery file, set above or below the ground, wit
 makes the sloped sides:
 
 ```xml
-<Polygon displayName="site mound" altitude="226.50">
+<Polygon displayName="site mound" altitude="100.00">
   <Attribute name="UniqueGUID" guid="{359C73E8-06BE-4FB2-ABCB-EC942F7761D0}" type="GUID" value="{...}"/>
   <Attribute name="FlattenMode" guid="{065e9d4d-6984-4d2a-91fd-3c33c4f53b22}" type="UINT8" value="1"/>
   <Attribute name="FlattenFalloff" guid="{5548fdb5-2267-4328-8e6f-fd0a45adec8f}" type="FLOAT32" value="6.00"/>
@@ -22,13 +24,14 @@ makes the sloped sides:
 </Polygon>
 ```
 
-- Observed once: of two otherwise identical raised polygons, only the one with `FlattenMode` 1 drew, the
+- Observed: of two otherwise identical raised polygons, only the one with `FlattenMode` 1 drew, the
   opposite of the SDK table (page "Scenery XML Properties", Polygon: 0 enabled, 1 disabled). If that holds,
   every polygon given `FlattenMode` 1 (material, exclusion, vegetation) flattens terrain to its altitude; on
   flat ground at the right altitude this goes unnoticed. Set `FlattenMode` explicitly on every polygon and
   test on sloping ground.
-- Observed: polygon altitude and the project heightmap value differed by a constant at the test site
-  (heightmap plus about 29 m), close to the geoid separation there (H = h - N). The sign and size are
+- Observed: polygon altitude and the project heightmap value differed by a constant at the test site,
+  an offset of tens of metres, close to the geoid separation there (orthometric height H = ellipsoidal
+  height h minus geoid separation N). The sign and size are
   site-specific: measure the offset, do not assume it. The SDK states that Rectangle altitude is ellipsoidal
   and gives no reference for Polygon altitude.
 - It applies under aprons and projected meshes.
@@ -59,8 +62,7 @@ Terrain gives mass and shadow; a model gives the shape.
    gives a rounded top, about 30 degrees at mid-slope and a foot that flares flat. A plain dome meets the
    ground at a hard edge and reads as a boulder.
 3. Lopsided footprint, lobes on the outline, random heading, different seed per heap. About 400 triangles each.
-4. Paint a matching apron on the ground under the foot. Model edges do not fade: neither vertex-colour
-   alpha nor texture alpha with `BLEND` faded an edge in testing. Further reading: `msfs-projected-mesh-decals`.
+4. Paint a matching apron on the ground under the foot. Model edges do not fade. On ordinary models, neither vertex-colour alpha nor texture alpha with `BLEND` faded an edge in testing; the surface drew solid. Further reading: `msfs-projected-mesh-decals`.
 
 ## Keep it reversible
 

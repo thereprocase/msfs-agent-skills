@@ -5,8 +5,10 @@ description: Audit a hand-written Microsoft Flight Simulator 2024 airport file a
 
 # Airport data and taxi graph
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Terms: "the owner" is the person the scenery is made for. The taxi graph is the set of taxi points, paths,
-parking spots, hold-short points and names that traffic and the map use.
+parking spots, hold-short points and names that traffic and the map use. A "print" is an object or mark printed in the aerial image.
 
 ## Audit against published data
 
@@ -16,7 +18,8 @@ Check each against the current official publication and record the source and da
 2. Edge, approach and end-identifier lights; approach slope indicator type, side and position.
 3. Reference point and elevation; beacon; windsock.
 4. Parking count and types; fuel.
-5. Frequencies. A delete-airport element does not delete the stock frequencies unless told to.
+5. Frequencies. The delete-airport element (which removes parts of the stock airport) does not delete the stock
+   frequencies unless told to.
 6. Taxiway names.
 
 Where a chart and current imagery disagree, record both before using either. Keep a paint register with one
@@ -26,11 +29,12 @@ row per marking on every pavement.
 
 - Schema validation accepts incomplete taxi records. Observed: the compiler required a weight limit on each
   path and a name index on non-runway paths. Read the compiler's errors.
-- Painted polygon colour attributes are documented as 0 to 255 but acted as fractions 0 to 1 (observed, simulator 1.9.36).
-- Painted polygons take no display name or group attributes; adding them is the likely cause of the editor's
-  "Unknown Painted Element" (inferred).
-- A native painted polygon used for small marks compiled but drew nothing; a projected mesh inside the
-  airport element drew (observed).
+- Painted polygon colour attributes are documented as 0 to 255, but the compiler schema types them as
+  ratios. Values of 0 to 1 drew correctly (observed, simulator 1.9.36).
+- Painted polygons have no display-name or group attributes in the schema, unlike painted lines and hatched
+  areas. This may be why the Scenery Editor reports "Unknown Painted Element" for them (inferred, not tested
+  by removing them).
+- A native painted polygon used for small marks compiled but drew nothing; a projected mesh inside the airport element drew (observed).
 
 ## Verify in the simulator
 

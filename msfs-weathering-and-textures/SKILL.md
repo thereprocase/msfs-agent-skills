@@ -41,7 +41,7 @@ type you use.
 
 - Judge from the distance the surface is seen at: 12 to 15 m for walls, the traffic pattern for roofs. A
   stain that looks right at 2 m is far too strong at 15 m.
-- Start near 10 percent blend towards the dirt colour. Observed: the owner asked for about
+- Start near 10 percent blend towards the dirt colour. In one project the owner asked for about
   70 percent less (strength 0.34 down to 0.10) after seeing a first pass in the simulator.
 - White surfaces show dirt first and worst. Keep them clean off-white.
 

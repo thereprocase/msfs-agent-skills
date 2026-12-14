@@ -34,15 +34,15 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 - Send images early and often; a render answers faster than a description.
 - Lead with what changed and what is still wrong. Do not call something fixed from a distant capture.
 - Report failures plainly, with the dead ends, so they are not retried.
-- When the owner's eye disagrees with a conclusion, re-check close up before answering. Observed: a feature
-  reported absent was visible in the capture the owner pointed at.
+- When the owner's eye disagrees with a conclusion, re-check close up before answering. In one project a
+  feature reported absent was visible in the capture the owner pointed at.
 - Record standing rules the owner states; when one is contradicted, say old rule, new input, new rule.
 - Ask before anything hard to reverse or outward-facing. A go-ahead covers the action named, not the next one.
 
 ## Shared machine hygiene
 
 - Stop only processes you started, by process ID. Never kill by name pattern.
-- Move superseded generator scripts out of the tree; a stale one overwrote hand-made output (observed).
+- Move superseded generator scripts that you created into `<project>/_archive/`, listing them first. Ask the owner before moving anything else. In one project a stale generator run overwrote hand-made output.
 - One build at a time in the simulator; do not edit files a running build is reading.
 - Temporary experiments stay uncommitted; say so.
 
@@ -61,5 +61,6 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
   comments; confirm the code still compiles.
 - Choose the licence with the owner; add the full official text and a one-paragraph summary of how to credit.
 - Do not rewrite published history on your own. If the owner asks for something to be removed after the
-  first push, confirm it with them first, do it only while the repository is new, and say that it was done.
+  first push, confirm it with them first, do it only while the repository is new, force-push only after the owner names that action, and say that it
+  was done.
 - State what is not included and what has not been tested.

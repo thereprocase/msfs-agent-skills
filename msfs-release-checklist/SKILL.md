@@ -18,14 +18,17 @@ the scenery is made for. The Community folder is where the simulator loads add-o
 
 ## Build
 
-1. Close the simulator fully.
+1. Close the simulator fully. Ask the owner before closing a simulator you did not start; stop only a
+   process you started, by process ID.
 2. Run the package tool on the project file by absolute path with its no-pause option.
 3. Audit the output: error report empty, asset groups requested equal to those loaded, every size in
    `layout.json` equal to the file on disk, no leftover files from retired sources.
 
 ## Check the installed package
 
-1. Install the bundle into an otherwise empty Community folder. One copy of the add-on only.
+1. Install the bundle into a separate, empty test Community folder. One copy of the add-on only. Never
+   delete or move the owner's packages; move other add-ons only with the owner's approval, into a dated
+   folder, with a restore note written first.
 2. Cold start. Compare every installed file's SHA-256 with the build output.
 3. Review captures from the fixed poses, by day and at night, in two seasons.
 4. Taxi and fly a circuit under a normal load, not only with a free camera.
@@ -41,5 +44,5 @@ the scenery is made for. The Community folder is where the simulator loads add-o
 ## Do not
 
 - Do not change the bytes of a bundle after its hash is recorded.
-- Do not ship reference imagery or third-party pixels.
+- No pixel of third-party or reference imagery goes into a texture, tile or package.
 - Do not call the release done from a clean build alone.

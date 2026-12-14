@@ -5,6 +5,8 @@ description: Acceptance rules for Microsoft Flight Simulator 2024 airport scener
 
 # Scenery standards
 
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
 Treat every rule as an acceptance criterion, checked in simulator captures from the air and from eye level.
 
 Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
@@ -17,11 +19,13 @@ where the simulator loads add-on packages from. To fillet is to round a corner w
 1. **Survey on a grid.** Walk the area cell by cell on the simulator's own aerial image. For each printed
    object decide: keep, hide, or replace with a 3D object. Keep a register with one row per cell: position,
    what it is, hide with, replace with, state. Find the sources yourself: lidar, orthoimagery of several
-   years (including leaf-off), street-level imagery, public photographs.
+   years (including leaf-off), street-level imagery, public photographs. Public pages only, no logins or paywall
+   workarounds, one request at a time at least 5 seconds apart, robots.txt honoured, at most 50 pages per
+   task unless the owner raises it.
 2. **Stock aerial plus patches.** The simulator's aerial image is the natural ground. Paint feathered patches
    only over ghost prints and over mismatches. Do not cover the area with tiled ground. Mowing stripes,
-   tracks and dry strips in the image are not defects. Patch a baked shadow only where a 3D object now
-   stands beside it.
+   tracks and dry strips in the image are not defects. Patch a baked shadow where the object casting it is
+   gone or is now a 3D model.
 3. **No ghost prints.** A printed aircraft, car, building shadow or old pavement under or beside a 3D object
    is a defect. Before blaming the add-on for an odd area, capture the stock scene: it may be in the image.
 4. **Release-quality appearance.** A bare textured shell fails. Buildings need weathering, trim, doors,
@@ -33,7 +37,8 @@ where the simulator loads add-on packages from. To fillet is to round a corner w
 7. **No intersecting buildings, except where the real buildings join.** Check placed models against each
    other and against stock and generated buildings; exclude the stock ones. Build real joins as proper
    junctions, with roofs and walls meeting; check current imagery before calling an overlap a defect. Before a simulator build, draw
-   the placed footprints (walls plus roof overhang) over lidar and fail on pairwise overlap.
+   the placed footprints (walls plus roof overhang) over lidar and fail on any pairwise overlap that is not a declared real join, each join listed
+   with the imagery that shows it.
 8. **Ground holds at every scale.** Judge open ground at kilometre, hundred-metre, ten-metre and foot scales
    with no gap, and from 1.7 m, not only from the air. Aim for: detail at every scale; no visible tile or
    seam; grass breaking the silhouette of pavement edges; visible use (tracks, mown strips); a response to
@@ -60,7 +65,7 @@ where the simulator loads add-on packages from. To fillet is to round a corner w
     height and facade heading for each gate. A custom bridge is the owner's decision.
 15. **Plausible and lived-in.** Every object needs a reason to be where it is. Authenticity over embellishment.
 16. **Season check.** Look at ground patches in at least two seasons; the aerial image's colour changes.
-17. **No custom biomes** unless the owner requires them.
+17. **No custom biomes.** Do not build custom biomes unless the owner requires them.
 
 ## What "done" means
 

@@ -4,10 +4,11 @@ Skills for coding agents that build scenery for Microsoft Flight Simulator 2024:
 buildings and the tooling round them.
 
 Status: field notes from one airport project and one terminal model. Each rule records what was seen to work
-or fail there. A behaviour seen once, or in one test, is marked "observed"; "seen repeatedly" marks the rest. Verify against the installed SDK
-documentation before relying on any of it.
+or fail there. Check the installed SDK documentation before relying on a rule.
 
-Current version: **0.1.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
+
+Current version: **0.2.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
