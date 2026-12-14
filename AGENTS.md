@@ -11,6 +11,7 @@ follow it. Read more than one when the work spans them.
 | Ground materials, aprons, patches over the aerial image | `msfs-ground-materials-and-patches/SKILL.md` |
 | A unique picture or marking laid on the ground | `msfs-projected-mesh-decals/SKILL.md` |
 | Changing terrain height: mounds, cuts, trenches, pads | `msfs-terraforming/SKILL.md` |
+| Making scenery react to time, schedule or weather; lights switched by rule; a scenery SimObject that builds but does not draw | `msfs-scripted-scenery-objects/SKILL.md` |
 | Registering outside imagery to the simulator's aerial image | `msfs-imagery-georeferencing/SKILL.md` |
 | Finding, ranking and recording sources; choosing the date a scene represents | `msfs-data-sourcing/SKILL.md` |
 | Modelling a building with a headless Blender script | `blender-procedural-buildings/SKILL.md` |

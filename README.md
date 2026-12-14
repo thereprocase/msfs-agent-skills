@@ -8,7 +8,7 @@ or fail there. Check the installed SDK documentation before relying on a rule.
 
 Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 
-Current version: **0.2.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Current version: **0.3.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
@@ -20,6 +20,7 @@ release, so an installed copy can be compared by its `VERSION` file.
 | `msfs-ground-materials-and-patches` | Authoring ground materials, aprons and patches over the aerial image. |
 | `msfs-projected-mesh-decals` | Laying a unique, non-repeating picture or marking on the ground. |
 | `msfs-terraforming` | Changing terrain height: mounds, cuts, trenches, flattening. |
+| `msfs-scripted-scenery-objects` | Scenery that reacts to time, schedule or weather through behaviour code; lights switched by rule. |
 | `msfs-imagery-georeferencing` | Registering outside imagery to the simulator's own aerial image. |
 | `msfs-data-sourcing` | Finding and recording the sources a model or airfield is built from. |
 | `blender-procedural-buildings` | Modelling a building with a headless Blender script. |

@@ -7,6 +7,12 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 - MINOR: new skills, new lessons, or guidance that changes what an agent does.
 - MAJOR: skills renamed, removed or restructured so that an installed copy must be replaced.
 
+## 0.3.0 - 2026-12-14
+
+- New skill `msfs-scripted-scenery-objects`: behaviour code on scenery SimObjects (visibility and glow by
+  time of day, clock and precipitation), lights that follow a ruled node, the file layout that drew, and a
+  test-bench method. Tested in simulator 1.9.36 in the Project Editor and from an installed package.
+
 ## 0.2.0 - 2026-12-14
 
 Second review pass over all fifteen skills.
