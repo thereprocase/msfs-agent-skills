@@ -7,6 +7,9 @@ Status: field notes from one airport project and one terminal model. Each rule r
 or fail there. A behaviour seen once, or in one test, is marked "observed"; "seen repeatedly" marks the rest. Verify against the installed SDK
 documentation before relying on any of it.
 
+Current version: **0.1.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+release, so an installed copy can be compared by its `VERSION` file.
+
 ## Skills
 
 | Folder | Use it when |
