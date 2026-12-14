@@ -1,0 +1,32 @@
+# Agent instructions: MSFS 2024 scenery skills
+
+This repository holds skills for scenery work in Microsoft Flight Simulator 2024. Each skill is one folder
+with a `SKILL.md`. Before starting a kind of work listed below, read the matching `SKILL.md` in full and
+follow it. Read more than one when the work spans them.
+
+| When the work is | Read |
+|---|---|
+| Planning, accepting or reviewing any scenery zone | `msfs-scenery-standards/SKILL.md` |
+| Building and inspecting scenery in a running simulator, or recovering from a hang | `msfs-devmode-live-build/SKILL.md` |
+| Ground materials, aprons, patches over the aerial image | `msfs-ground-materials-and-patches/SKILL.md` |
+| A unique picture or marking laid on the ground | `msfs-projected-mesh-decals/SKILL.md` |
+| Changing terrain height: mounds, cuts, trenches, pads | `msfs-terraforming/SKILL.md` |
+| Registering outside imagery to the simulator's aerial image | `msfs-imagery-georeferencing/SKILL.md` |
+| Finding, ranking and recording sources; choosing the date a scene represents | `msfs-data-sourcing/SKILL.md` |
+| Modelling a building with a headless Blender script | `blender-procedural-buildings/SKILL.md` |
+| Texturing, weathering, breaking repetition, texture memory | `msfs-weathering-and-textures/SKILL.md` |
+| Exporting a model and making a buildable scenery project | `msfs-model-export-and-packaging/SKILL.md` |
+| Driving DevMode windows by script; camera captures that show the wrong place or unloaded scenery | `msfs-sim-automation-and-capture/SKILL.md` |
+| Replacing part of the aerial image with custom tiles | `msfs-aerial-tiles/SKILL.md` |
+| Auditing an airport file; taxi graph, parking, lights, paint | `msfs-airport-data-and-taxi-graph/SKILL.md` |
+| Packaging a release bundle | `msfs-release-checklist/SKILL.md` |
+| Briefing another agent, reporting to the owner, publishing a repository | `agent-collaboration-for-scenery/SKILL.md` |
+
+## How to read the skills
+
+- They are field notes from one airport project and one terminal model. "Observed" marks a behaviour seen
+  once. Check the installed SDK documentation before relying on a rule.
+- They name capabilities, not tools: run a shell command, take a screenshot, send keys to a window, start a
+  background task, fetch a public page. Use whatever your environment provides for each.
+- "The owner" is the person the scenery is made for. Decisions marked as the owner's are not yours to make.
+- `<project>` is the scenery project folder; `<package>` is the package name.

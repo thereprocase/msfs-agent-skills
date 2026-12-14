@@ -1,0 +1,59 @@
+# msfs-agent-skills
+
+Skills for coding agents that build scenery for Microsoft Flight Simulator 2024: airports, ground work,
+buildings and the tooling round them.
+
+Status: field notes from one airport project and one terminal model. Each rule records what was seen to work
+or fail there. A behaviour seen once, or in one test, is marked "observed"; "seen repeatedly" marks the rest. Verify against the installed SDK
+documentation before relying on any of it.
+
+## Skills
+
+| Folder | Use it when |
+|---|---|
+| `msfs-scenery-standards` | Accepting or reviewing any scenery work: the rules a zone must pass. |
+| `msfs-devmode-live-build` | Building and looking at scenery in a running simulator through DevMode. |
+| `msfs-ground-materials-and-patches` | Authoring ground materials, aprons and patches over the aerial image. |
+| `msfs-projected-mesh-decals` | Laying a unique, non-repeating picture or marking on the ground. |
+| `msfs-terraforming` | Changing terrain height: mounds, cuts, trenches, flattening. |
+| `msfs-imagery-georeferencing` | Registering outside imagery to the simulator's own aerial image. |
+| `msfs-data-sourcing` | Finding and recording the sources a model or airfield is built from. |
+| `blender-procedural-buildings` | Modelling a building with a headless Blender script. |
+| `msfs-weathering-and-textures` | Texturing, breaking repetition, weathering and memory budgets. |
+| `msfs-model-export-and-packaging` | Taking a model from glTF to a buildable scenery project. |
+| `msfs-sim-automation-and-capture` | Driving DevMode windows by script and taking repeatable camera captures. |
+| `msfs-aerial-tiles` | Replacing part of the aerial image with custom tiles, or deciding not to. |
+| `msfs-airport-data-and-taxi-graph` | Auditing an airport file and verifying taxi graph, parking, lights and paint. |
+| `msfs-release-checklist` | Turning a project into a release bundle and recording what it contains. |
+| `agent-collaboration-for-scenery` | Briefing another agent, reporting to the owner, publishing a repository. |
+
+## Install
+
+Each folder is one skill: a `SKILL.md` with `name` and `description` in its front matter, then plain
+Markdown. Each skill can be used alone and defines its own terms; some name a sibling skill as further reading.
+None depends on a particular agent's tools; each names
+capabilities (run a shell command, take a screenshot, start a background task) and leaves the means to the
+agent. They are meant to work with any coding agent, for example Claude Code, Google Antigravity or OpenAI
+Codex.
+
+- **Agent with a skills directory:** copy the skill folders you want into that directory (see your agent's
+  documentation for its name) and restart the agent. The front matter tells it when to load each one.
+- **Agent that reads `AGENTS.md`:** keep this repository's `AGENTS.md` and skill folders in the workspace,
+  or link to them from the workspace's own `AGENTS.md`. It indexes every skill and tells the agent to read
+  the matching `SKILL.md` before starting that kind of work.
+- **Any other agent:** paste or attach the relevant `SKILL.md` at the start of the task.
+
+## Conventions used in the skills
+
+- `<project>` is the scenery project folder; `<package>` is the package name.
+- "The owner" is the person the scenery is made for. Decisions marked as the owner's are not the agent's to make.
+- Runway frame: `s` metres along the runway from its pavement end, `c` metres to the right of the centreline.
+  Reading positions in this frame keeps notes comparable between images.
+
+Author: Repro (thereprocase)
+
+## Licence
+
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0); see `LICENSE`.
+Credit "Repro (thereprocase)", link to this repository, say what you changed, and share your version under
+the same licence.

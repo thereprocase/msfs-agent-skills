@@ -1,0 +1,129 @@
+---
+name: msfs-model-export-and-packaging
+description: Take a building model from glTF to a buildable Microsoft Flight Simulator 2024 scenery project. Use when exporting LODs, writing the model definition, placing the model, excluding stock buildings, and listing what still needs checking in the simulator.
+---
+
+# Model export and packaging
+
+Terms: `<project>` is the scenery project folder and `<package>` the package name. "The owner" is the person
+the scenery is made for; decisions marked as the owner's are not the agent's to make.
+
+## glTF
+
+- glTF 2.0, metres, +Y up, triangles only, external `.bin`, 16-bit indices where they fit.
+- No sparse accessors, no non-uniform scale in a hierarchy; bake transforms.
+- Image URIs are bare file names; textures live in one folder shared by the model library.
+- Normal maps use the DirectX convention. Declare it in the glTF `asset` block,
+  `"extensions": {"ASOBO_normal_map_convention": {"tangent_space_convention": "DirectX"}}` (SDK page
+  "glTF Schemas"), and make the maps match.
+- Structural checks before building: indexed triangles; `POSITION` min and max present; no embedded or
+  `data:` buffers; every extension used is declared and none is required; mirrored transforms have their
+  winding flipped; model names use only letters, digits, `-` and `_`.
+- Textures compile only from the model library's texture folder.
+- The package tool recomputes tangents.
+
+## LODs
+
+- Each LOD a separate file: `<model>_LOD00.gltf`, `_LOD01`, `_LOD02`.
+- Budgets that worked for a regional terminal: top LOD up to about 150,000 triangles when the owner allows,
+  middle LOD about a quarter of the top, lowest under 2,000 with one or two materials.
+- Interiors and figures in the top LOD only; blocks in the middle; flat lit glazing in the lowest.
+- The simulator raises the switch size for heavy LODs by vertex count; aim to halve vertices per LOD.
+
+## Model definition
+
+```xml
+<ModelInfo version="1.1" guid="{stable guid}">
+  <LODS>
+    <LOD ModelFile="<model>_LOD00.gltf" minSize="22" />
+    <LOD ModelFile="<model>_LOD01.gltf" minSize="5" />
+    <LOD ModelFile="<model>_LOD02.gltf" />
+  </LODS>
+</ModelInfo>
+```
+
+- `minSize` is the size on screen, in percent of screen height, above which that LOD is used. Values are
+  positive, at least 1 and strictly descending; the last LOD has none.
+- Derive GUIDs from a fixed namespace and the model name (UUIDv5) so a rebuild keeps placements valid.
+  Renaming a model changes its GUID.
+
+## Texture slot files
+
+Each texture has `<file>.png.xml` beside it: `<BitmapConfiguration><BitmapSlot>SLOT</BitmapSlot></BitmapConfiguration>`
+
+| Texture | Slot |
+|---|---|
+| Base colour | `MTL_BITMAP_DECAL0` |
+| Normal | `MTL_BITMAP_NORMAL` |
+| Occlusion, roughness, metallic | `MTL_BITMAP_METAL_ROUGH_AO` |
+| Emissive | `MTL_BITMAP_EMISSIVE` |
+| Detail colour | `MTL_BITMAP_ADD_DECAL0` |
+
+Slot names are from the SDK page "Texture XML Properties".
+
+## Placement
+
+- Origin: a ground point under the building, given as latitude and longitude.
+- Heading: for a model with +X east and -Z north at heading 180, the placement heading is
+  (true bearing of the model's -Z axis + 180) mod 360; for example -Z at 337.5 gives 157.5. Record the
+  derivation beside the number.
+- `alt="0" altitudeIsAgl="TRUE" snapToGround="TRUE"`.
+
+## Excluding what is already there
+
+```xml
+<ExclusionRectangle latitudeMinimum=".." latitudeMaximum=".." longitudeMinimum=".." longitudeMaximum=".."
+                    excludeGenericBuildingObjects="TRUE" excludeLibraryObjects="TRUE" />
+<Polygon altitude="0">
+  <Attribute name="ExcludeDetectedBuildings" guid="{5C1A2387-1F07-47DF-A569-962CF6258E55}" type="UINT8" value="1"/>
+  <Attribute name="ExcludeMSBuildings" guid="{F78A3074-8AD5-4B8B-92C4-C1C948BB7AA5}" type="UINT8" value="1"/>
+  <Attribute name="ExcludeOSMBuildings" guid="{F3C2635D-9F2F-458F-8663-90B3837BED09}" type="UINT8" value="1"/>
+  <Vertex .../>
+</Polygon>
+```
+
+1. Draw the rectangle round the footprint with a margin; it removes library and generic objects.
+2. Draw the polygon over the same ground; its three attributes remove detected buildings, Microsoft-footprint
+   buildings and OSM buildings. Set `FlattenMode` explicitly on it as well: one test suggested the value's
+   meaning is the reverse of the SDK table, and a polygon that flattens goes unnoticed on level ground.
+3. Where needed also exclude terrain-mesh buildings and vegetation.
+4. Confirm in a capture that the stock building is gone and neighbours are not.
+
+## Project
+
+- `<project>/<package>.xml`: project file naming the package definition.
+- `<project>/PackageDefinitions/<package>.xml`: one ModelLib asset group and one BGL asset group, both
+  writing to `Scenery\<name>\scenery\`.
+- Sources under `PackageSources/ModelLib/` and `PackageSources/Scenery/<name>/scenery/`.
+- Generate the whole project from the exported glTF with one script, so it is never edited by hand.
+- Keep one material-library asset group per package. Observed: a second group's materials drew magenta when
+  loaded from the Community folder (where the simulator loads add-on packages from).
+- Ignore build outputs (`Packages/`, `PackagesMetadata/`, `_PackageInt/`) in version control.
+
+## Jetways
+
+Write a gate sheet: for each gate the fixed end's position (local and geographic), door floor height, door
+size, facade heading, the stand served, the stowed direction and reach, and the real bridge's type so a
+native variant can be chosen. Note gates that have no bridge.
+
+## Still to verify in the simulator
+
+A structural check passing is not a test. State as untested until seen: the model's facing, LOD switch
+distances, emissive turning on only at night, glass and reflections, detail map strength, normal map
+direction, collision, the exclusion removing the stock building.
+
+To look at a placed model, send the aircraft to the site, not only the camera. Observed: a new package's
+objects were not drawn for a camera 100 km from the aircraft.
+
+## Collision
+
+Put one collision mesh in every LOD: a simple hull with a material carrying the `ASOBO_material_invisible`
+extension (`enabled: true`) and an `ASOBO_tags` extension with the tag `Collision`. The SDK page "Scenery
+Collision Meshes" warns above 4,096 collision triangles and sets a hard limit near 65,000. A bounding box is
+wrong for a model with an apron slab: the box covers the slab.
+
+## Package state
+
+- Test one version of the package at a time.
+- After install, compare every installed file's SHA-256 with the build output.
+- Further reading for bundles: `msfs-release-checklist`.
