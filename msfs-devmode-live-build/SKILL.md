@@ -33,6 +33,11 @@ Use the external package tool only for release builds; it starts its own simulat
 - Adding an asset group to the package definition needs Project Editor > Project > Open Recent again, then Build All.
 - After retiring a scenery source file, delete its stale compiled file before rebuilding: only that file,
   inside `<project>/_PackageInt/` or the package output folder, after listing its full path.
+- When the XML report only names missing outputs, the reason is in `BuilderLogError.txt` under the simulator's application
+  data folder. That log grew over several builds (observed): note its length before you build and read what
+  follows, or all of it if the file became shorter.
+- Observed in an aircraft package: a model using `ASOBO_unique_id` failed when any node had no id, and a mesh that no node
+  uses failed the optimisation step. Check both before the build.
 
 ## Caching
 
@@ -44,6 +49,10 @@ Use the external package tool only for release builds; it starts its own simulat
   distant airport and back. A camera move, or a 90 km aircraft move through the API held for 45 s, did not
   refresh them. In a later session, tiles added during the session never drew; cause unknown. Judge tiles
   after a cold start. Further reading: `msfs-aerial-tiles`.
+- Observed: a project replaced by another left its package mounted until a restart, and a second build with the same package
+  id did not mount again. Give each test step its own id.
+- If the simulator crashes while you rebuild, turn live asset reloading off and stop writing into a package's sources while
+  its project is open or building. Two crashes in one aircraft project ended that way (cause inferred).
 
 ## Magenta pavement (observed)
 

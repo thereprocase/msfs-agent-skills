@@ -7,6 +7,23 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 - MINOR: new skills, new lessons, or guidance that changes what an agent does.
 - MAJOR: skills renamed, removed or restructured so that an installed copy must be replaced.
 
+## 0.4.0 - 2026-12-27
+
+First lessons from an aircraft package, compared with the existing skills.
+
+- New skills `msfs-compiled-package-verification`, `msfs-model-decals-and-layers` and
+  `msfs-aircraft-lights-and-glowing-parts`.
+- Corrected: the camera state numbers named no source field and disagreed with the documented `CAMERA STATE` variable;
+  4096 px colour sheets were given at the BC1 size only.
+- Added: a warning about releasing a scripted camera, saved cameras, reading menus from the simulator's UI debugger, where the
+  builder's real error text is, live reload during crashes, 16 bit normal maps, wear computed from the surface, hub facets
+  for discs, texture sides, vertex counts of compiled LODs, planted faults for every check.
+- Added to `msfs-sim-automation-and-capture`: recording clips and data (separate processes, rate limits, colour order, scope of
+  local variables, pause check, graphics memory), confirmation dialogs, the two field-of-view values.
+- Narrowed: "`BLEND` alpha does not fade" now says that the material type was not recorded.
+- Reviewed by three agents with different work: a build and judging agent, a simulator operator and the author's lead agent.
+  Open questions are marked as untested, first of all which rule sets the order of overlapping decals.
+
 ## 0.3.0 - 2026-12-14
 
 - New skill `msfs-scripted-scenery-objects`: behaviour code on scenery SimObjects (visibility and glow by

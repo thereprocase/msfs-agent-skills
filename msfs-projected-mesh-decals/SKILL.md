@@ -71,6 +71,8 @@ tiling apron underneath for the surface type and the feathered outer edge.
   rendered about twice as bright as their texture value, so measure before matching one to the other.
   Further reading: `msfs-ground-materials-and-patches`.
 - On ordinary models, neither vertex-colour alpha nor texture alpha with `BLEND` faded an edge in testing; the surface drew solid. Paint the feather into the ground picture instead.
+  The material type of that test was not recorded. On an aircraft a whole Decal-type layer did follow a level; a soft edge on
+  that material is untested. See `msfs-model-decals-and-layers`.
 - Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
 - A native painted polygon used for small marks compiled but drew nothing; a projected mesh inside the airport element drew (observed). A standalone decal also drew nothing (observed).
 - Opaque aprons laid over a road erased its paint or left banded seams; projected ribbons did not (observed).

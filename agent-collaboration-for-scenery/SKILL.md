@@ -28,6 +28,8 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 - Count triangles and file sizes from the files. Label the other agent's estimates as estimates.
 - Read the agent's own notes for what it flagged as unresolved.
 - Check claims of fit ("within a percent") before repeating them as fact.
+- State the limit as a number before the work starts, and check the result by a measurement or a run. A helper's own "passed"
+  is not a check: in one trial its tests held the same guessed number as its code, and passed (observed).
 
 ## Working with the owner
 
