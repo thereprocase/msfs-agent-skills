@@ -18,6 +18,8 @@ First lessons from an aircraft package, compared with the existing skills.
 - Added: a warning about releasing a scripted camera, saved cameras, reading menus from the simulator's UI debugger, where the
   builder's real error text is, live reload during crashes, 16 bit normal maps, wear computed from the surface, hub facets
   for discs, texture sides, vertex counts of compiled LODs, planted faults for every check.
+- Added to `msfs-sim-automation-and-capture`: recording clips and data (separate processes, rate limits, colour order, scope of
+  local variables, pause check, graphics memory), confirmation dialogs, the two field-of-view values.
 - Narrowed: "`BLEND` alpha does not fade" now says that the material type was not recorded.
 
 ## 0.3.0 - 2026-12-14

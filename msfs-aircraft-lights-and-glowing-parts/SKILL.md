@@ -42,7 +42,7 @@ anything.
 
 Look in this order, cheap causes first:
 
-1. No power: bus, circuit, breaker. Read the circuit in the simulator.
+1. No power: bus, circuit, breaker. Read the circuit in the simulator, by its number if the name gives nothing.
 2. Decal with `emissiveBlendFactor` 0.
 3. `EmMesh` named for a cockpit light that behaviour code also drives.
 4. Material not found (pink checker).
@@ -62,5 +62,11 @@ No switch in the behaviour code, or the emission is baked in and only the light 
 
 ## Done means
 
-Seen in the simulator four times: off, on by day, on by night, and off with the power gone. The value of a circuit is no proof
-that a lamp shows.
+Seen in the simulator:
+
+1. Off, on by day (sun high), on by night, and off with all power gone: battery, generators and external power. Read the time
+   back; low sun and automatic exposure hide a weak lamp or flatter it.
+2. A retracting lamp also with the switch on while it is stowed: no light may leak out.
+3. From two angles by day: the housing, its arm and the labels beside it sit on something and do not float.
+
+The value of a circuit is no proof that a lamp shows.
