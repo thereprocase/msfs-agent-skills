@@ -1,14 +1,14 @@
 # msfs-agent-skills
 
-Skills for coding agents that build scenery for Microsoft Flight Simulator 2024: airports, ground work,
-buildings and the tooling round them.
+Skills for coding agents that build for Microsoft Flight Simulator 2024: airports, ground work, buildings, the
+tooling round them, and first lessons from an aircraft.
 
-Status: field notes from one airport project and one terminal model. Each rule records what was seen to work
-or fail there. Check the installed SDK documentation before relying on a rule.
+Status: field notes from one airport project, one terminal model and one aircraft package. Each rule records what was
+seen to work or fail there. Check the installed SDK documentation before relying on a rule.
 
 Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 
-Current version: **0.3.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Current version: **0.4.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
@@ -29,6 +29,9 @@ release, so an installed copy can be compared by its `VERSION` file.
 | `msfs-sim-automation-and-capture` | Driving DevMode windows by script and taking repeatable camera captures. |
 | `msfs-aerial-tiles` | Replacing part of the aerial image with custom tiles, or deciding not to. |
 | `msfs-airport-data-and-taxi-graph` | Auditing an airport file and verifying taxi graph, parking, lights and paint. |
+| `msfs-compiled-package-verification` | Proving what the package tool wrote; finding parts or textures that vanished without an error. |
+| `msfs-model-decals-and-layers` | Markings and dirt layers on a model: flicker, order, height, layers that change. |
+| `msfs-aircraft-lights-and-glowing-parts` | Lamps, dials and lit lettering that must glow, go dark or light their surroundings. |
 | `msfs-release-checklist` | Turning a project into a release bundle and recording what it contains. |
 | `agent-collaboration-for-scenery` | Briefing another agent, reporting to the owner, publishing a repository. |
 

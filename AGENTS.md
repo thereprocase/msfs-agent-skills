@@ -1,6 +1,6 @@
-# Agent instructions: MSFS 2024 scenery skills
+# Agent instructions: MSFS 2024 scenery and aircraft skills
 
-This repository holds skills for scenery work in Microsoft Flight Simulator 2024. Each skill is one folder
+This repository holds skills for scenery and aircraft work in Microsoft Flight Simulator 2024. Each skill is one folder
 with a `SKILL.md`. Before starting a kind of work listed below, read the matching `SKILL.md` in full and
 follow it. Read more than one when the work spans them.
 
@@ -20,12 +20,15 @@ follow it. Read more than one when the work spans them.
 | Driving DevMode windows by script; camera captures that show the wrong place or unloaded scenery | `msfs-sim-automation-and-capture/SKILL.md` |
 | Replacing part of the aerial image with custom tiles | `msfs-aerial-tiles/SKILL.md` |
 | Auditing an airport file; taxi graph, parking, lights, paint | `msfs-airport-data-and-taxi-graph/SKILL.md` |
+| Proving what a build wrote; a part or texture missing with no error | `msfs-compiled-package-verification/SKILL.md` |
+| Decals, markings and dirt layers on a model | `msfs-model-decals-and-layers/SKILL.md` |
+| Lamps, dials and lit lettering on an aircraft | `msfs-aircraft-lights-and-glowing-parts/SKILL.md` |
 | Packaging a release bundle | `msfs-release-checklist/SKILL.md` |
 | Briefing another agent, reporting to the owner, publishing a repository | `agent-collaboration-for-scenery/SKILL.md` |
 
 ## How to read the skills
 
-- They are field notes from one airport project and one terminal model. Check the installed SDK
+- They are field notes from one airport project, one terminal model and one aircraft package. Check the installed SDK
   documentation before relying on a rule.
 - Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 - They name capabilities, not tools: run a shell command, take a screenshot, send keys to a window, start a

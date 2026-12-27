@@ -78,6 +78,8 @@ where the simulator loads add-on packages from. To fillet is to round a corner w
 - Prototype risky assumptions early. Treat every outside recommendation as a hypothesis to verify.
 - Any tool that writes coordinates must refuse non-finite values. Observed: one grow step wrote `nan`
   vertices and the simulator drew garbage.
+- A check counts only after it has found a fault planted on purpose. Count what should be there, not only what is there: one
+  overlay check passed because it looked only where a layer already existed, and missing areas went uncounted (observed).
 
 ## Performance record
 
@@ -85,3 +87,5 @@ Keep in the repository: an asset register (triangles, textures, LODs per model),
 and a performance budget with the evidence for each figure. Measure a baseline against the unmodified
 simulator (DevMode scenery statistics) before optimising, and make no performance claim without evidence.
 The SDK suggests four or more LODs for buildings and two to three for small props.
+- One reading is not a measurement. With the simulator's object statistics, the same build gave two clusters of values far
+  apart (observed, cause unknown). Restart, repeat at least four times, keep every reading and compare like with like.

@@ -29,6 +29,10 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
 - Native file dialogs take keyboard input: confirm the foreground window title before sending keys.
 - Keep the cursor away from the top edge during captures, or leave it there deliberately: it controls
   whether the toolbar shows.
+- With Developer Mode on, the simulator's own UI pages are served by a local debugger
+  (`http://127.0.0.1:19999/pagelist.json` and the matching `ws://` address). Reading a menu from its page says when it is
+  ready and what it holds; comparing pixels does not (seen repeatedly, simulator 1.9.37). DevMode panels are separate
+  windows and are not covered.
 
 ## Camera placement
 
@@ -39,13 +43,20 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
   the probe may change the returned value (not measured).
 - Re-assert the pose every second while the frame settles, and fail the capture if the camera was not held
   at the shot. Read the last readback; earlier rows can describe the parking stand.
-- Camera state 2 means the script owns the camera. State 16 still shows the aircraft and accepts telemetry,
-  but the simulator owns the camera.
+- Say which value you read. The simulation variable `CAMERA STATE` uses 2 for the cockpit (SDK page "Camera Variables");
+  the add-on camera API reports who owns the camera separately (`SIMCONNECT_RECV_CAMERA_STATUS`). Never take a number from
+  one as the other. An earlier version of this skill gave "state 2 is the script, state 16 the simulator" without naming
+  the field it came from: treat that as unverified.
 - A valid readback can arrive while the view still shows bare imagery and placeholder objects. Take a second
   frame after scenery settles, and do not infer missing materials from an immediate capture after a reload.
 - The camera's field of view value is the vertical one and applies to the 3D view area, not the whole
   window. Calibrate scale with two markers a known distance apart, or by moving the camera a known distance.
 - Record the render scale; a changed scale invalidates comparisons of grain and sharpness.
+- Observed once, in flight with an aircraft package: after a scripted camera was released, the simulator stopped answering
+  SimConnect. Cause unknown. Where a saved camera will do, call it by `CAMERA STATE` and `CAMERA VIEW TYPE AND INDEX`
+  (index counted from 0); this worked without window focus (observed). Read the state back, do not assume it.
+- Wait at least 5 seconds after a camera change, and until the frame rate is steady, before a capture that judges detail.
+  Record the graphics settings with the picture: lower settings can load smaller textures.
 
 ## Time and season
 

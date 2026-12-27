@@ -59,11 +59,21 @@ type you use.
   apron-side facade and the entrance.
 - Author at the target resolution; do not upscale.
 - If one set is not dense enough, split into more sets rather than stretching.
-- Rule of thumb for compressed size with mips: a 2048 px colour sheet about 2.7 MB, its normal map about
-  5.3 MB; a 4096 px sheet four times that. A building on two 2K sets plus emissive is about 24 MB; the same
-  on three 4K sets plus emissive about 140 MB (per 4096 px sheet with mips: colour 10.7 MB, normal 21.3 MB,
-  occlusion-roughness-metal 10.7 MB). Compare with a reference building of the same class before deciding.
+- Compressed size with mips depends on the format the compiler chose. Read from compiled files: a 4096 px sheet is about
+  11 MB as BC1 and about 22 MB as BC3 or BC7; a normal map is BC5, about 22 MB. A 2048 px sheet is a quarter of that. A
+  colour sheet can therefore cost twice a BC1 estimate: read the format from the compiled file before budgeting. With BC1
+  colour, a building on two 2K sets plus emissive is about 24 MB, on three 4K sets about 140 MB. Compare with a reference
+  building of the same class before deciding.
+- Model normal maps: the package tool keeps 16 bit precision from a 16 bit PNG (measured on compiled files, stored as BC5).
+  An 8 bit source showed contour lines in reflections on polished metal, 16 bit did not. The compiled size is the same.
+  This is about model textures; aerial tiles have their own rules.
 - Lowest LOD uses 1K copies.
+
+## Compute wear from the surface, not from the sheet
+
+- Work out wear from position, smooth normal, distance to a real edge and cause, then carry it to the texture. Do not read
+  texture coordinates or a finished picture: a texture cut then shows as a false worn edge (observed).
+- Test it: bake the same part on two different layouts and compare on the surface. They must agree.
 
 ## Checks
 
