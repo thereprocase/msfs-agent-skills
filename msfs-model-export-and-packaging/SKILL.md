@@ -41,7 +41,7 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 - Interiors and figures in the top LOD only; blocks in the middle; flat lit glazing in the lowest.
 - The simulator raises the switch size for heavy LODs by vertex count; aim to halve vertices per LOD.
 - Start with the larger of `minSize` and the size that belongs to the vertex count (documented, "LOD Selection System"), then
-  apply the special cases: the last LOD uses 0.1 percent, the one before it at least 1 percent except on the user's aircraft,
+  apply the special cases: the last LOD counts as 0.1 percent (write no `minSize` on it), the one before it at least 1 percent except on the user's aircraft,
   which itself stays at LOD0 while its attached parts can switch. Count vertices in the compiled model: points split at UV
   seams, hard edges and material borders. Three compiled models had 6, 9 and 17 percent more than their sources, so do not use
   a fixed factor. Check the real switch at the graphics settings you care about.
@@ -96,7 +96,7 @@ Slot names are from the SDK page "Texture XML Properties".
   <Attribute name="ExcludeOSMBuildings" guid="{F3C2635D-9F2F-458F-8663-90B3837BED09}" type="UINT8" value="1"/>
   <!-- Set FlattenMode explicitly. Which value disables flattening is disputed (the SDK table says 1; one
        test suggested the reverse): test on sloping ground before relying on it. -->
-  <Attribute name="FlattenMode" guid="{065e9d4d-6984-4d2a-91fd-3c33c4f53b22}" type="UINT8" value="1"/>
+  <Attribute name="FlattenMode" guid="{065e9d4d-6984-4d2a-91fd-3c33c4f53b22}" type="UINT8" value="TESTED VALUE"/>
   <Vertex .../>
 </Polygon>
 ```
@@ -143,5 +143,5 @@ wrong for a model with an apron slab: the box covers the slab.
 ## Package state
 
 - Test one version of the package at a time.
-- After install, compare every installed file's SHA-256 with the build output.
+- After install, compare with the build output: first the list of files, both ways, then every file's SHA-256.
 - Further reading for bundles: `msfs-release-checklist`.

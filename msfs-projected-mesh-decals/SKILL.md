@@ -38,9 +38,9 @@ tiling apron underneath for the surface type and the feathered outer edge.
 - Put it inside `<Airport>` in the airport's scenery file. Observed: the same element in its own scenery
   file compiled but did not draw over the airport's aprons.
 - `drawOrder` takes one of `APRON`, `TAXIWAY`, `RUNWAY`, `MARKING`, `RUNWAY_MARKING`, `MARKING_TEXT`, listed
-  in render order (SDK page "Scenery XML Properties", ProjectedMesh). The mesh draws after the named element
-  and before the next: the SDK's example is that `MARKING` draws over aprons, taxiways and runways but under
-  markings, runway markings and marking text.
+  in render order (SDK page "Scenery XML Properties", ProjectedMesh). The page contradicts itself: it says that the mesh draws after
+  the named element and before the next, but its example puts `MARKING` over aprons, taxiways and runways and under markings,
+  runway markings and marking text. Not tested here which holds: try your value with a test mark over a painted line.
   Overlapping projected meshes need different priorities.
 - Generate the block between two marker comments so a script can replace it without touching the rest.
 
@@ -76,5 +76,5 @@ tiling apron underneath for the surface type and the feathered outer edge.
 - Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
 - A native painted polygon used for small marks compiled but drew nothing; a projected mesh inside the airport element drew (observed). A standalone decal also drew nothing (observed).
 - Opaque aprons laid over a road erased its paint or left banded seams; projected ribbons did not (observed).
-- For a road picture built from several image dates, a per-pixel median over the dates removes vehicles
-  before positions are read from it.
+- For a road picture built from several image dates, a per-pixel median over the dates removes vehicles before
+  positions are read from it, except one that stands in the same place on most dates: look for those.

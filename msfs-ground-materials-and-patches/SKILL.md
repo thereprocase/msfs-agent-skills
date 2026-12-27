@@ -70,7 +70,8 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 
 - Capture top-down and from eye level.
 - Measure the rendered colour against the target; record both.
-- Accept a patch from three captures: plan view in two seasons and one low view.
+- Accept a patch from three captures at least: plan view in two seasons and one low view. They judge colour and season; the
+  distances of `msfs-scenery-standards` come on top.
 
 ## Pavement joins and sheen
 
@@ -80,7 +81,7 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
   buildings, newer pavement) keep the existing outline. Every apron sharing a surface takes the same outline.
 - Where two pavement materials meet on a hard edge, a step in tone or scale reads as a texture seam, not a
   paving joint. Match tone and tiling, or use one material, then draw the joint (sealant line, edge wear).
-- Pavement that reads flat or shiny needs diagnosis: normal strength, roughness variation (one uniform value
+- Pavement that reads flat or shiny needs diagnosis: on models (for ground polygons see "Albedo only" above) normal strength, roughness variation (one uniform value
   gives one even sheen), edge shoulder, wear paths, paint thickness. Test sheen in clear weather to separate
   residual wetness from the material.
 - Wear follows traffic: rubber at touchdown zones, aligned with the centreline.

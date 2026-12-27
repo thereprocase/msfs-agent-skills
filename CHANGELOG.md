@@ -7,6 +7,19 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 - MINOR: new skills, new lessons, or guidance that changes what an agent does.
 - MAJOR: skills renamed, removed or restructured so that an installed copy must be replaced.
 
+## 0.5.0 - 2026-12-27
+
+Corrections after a review by models of other makers; each finding was checked in the text, some against the SDK page or by calculation.
+
+- File comparison after install now starts with the list of files; replaced logs are recognised by content, not by length.
+- Second build pass is required after replaced or removed files; a new package id leaves the old package mounted.
+- Aerial image: what proves that a print belongs to it, datum offset apart from orientation, black seams, runway frame.
+- Projected meshes: the SDK page contradicts itself on `drawOrder`, now said so.
+- Weathering offsets that move nothing, slope of heaps, sun across seasons, real roof junctions, helper pages on loopback only.
+- Added to `msfs-devmode-live-build`: what an aircraft can reload without a restart, by the SDK documentation, and how to notice a
+  reload that did nothing. Added to `msfs-sim-automation-and-capture`: fades between clips.
+- Exclusion polygon example no longer shows a `FlattenMode` value that may flatten.
+
 ## 0.4.0 - 2026-12-27
 
 First lessons from an aircraft package, compared with the existing skills.

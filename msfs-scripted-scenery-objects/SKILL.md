@@ -73,7 +73,7 @@ DistanceToNotAnimate=2000
 fallback.1=..\texture
 ```
 
-Model XML: unlike a ModelLib model, every LOD names its file.
+Model XML: every LOD names its file, as in a ModelLib model.
 
 ```xml
 <ModelInfo version="1.1" guid="{...}">

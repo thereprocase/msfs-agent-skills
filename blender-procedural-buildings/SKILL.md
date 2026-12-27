@@ -89,5 +89,6 @@ as a separate optional object for renders.
 - Gable triangles continue the clean upper band of the wall texture, so base-splash dirt does not wrap up into the gable.
 - A 180-degree mismatch between the frame in which roof profiles were measured and the placement frame put
   asymmetric buildings on the wrong side. Fit position and heading to the lidar roof outline, penalising
-  roof outside the footprint, and run an overlap check on roof outlines that exits non-zero on overlap.
+  roof outside the footprint, and run an overlap check on roof outlines that exits non-zero on every overlap that is not on the
+  list of real junctions.
 - Night-only emissive may need the simulator's day/night switch on the material; verify in the simulator.

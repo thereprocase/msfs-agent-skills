@@ -64,7 +64,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
 ## Time and season
 
 - Set date and time explicitly and confirm by readback, not by a blind send. Local noon is not the saved clock.
-- To hold the same sun across seasons, change the UTC hour with the date.
+- The same sun across seasons: changing the UTC hour with the date matches the height of the sun or its direction, as a rule not
+  both. Match the one that matters, read both back and note the difference.
 
 ## Aircraft state
 
@@ -78,7 +79,7 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
   after confirming the foreground window title.
 - Stop only processes you started, by process ID. Never kill by name pattern.
 - Never click through a permission, update or error dialog you did not expect; report it.
-- Bind any local helper page to 127.0.0.1 or another private interface only; it has no authentication.
+- Bind any local helper page to 127.0.0.1 only: it has no authentication, and a LAN address is open to every machine there.
 
 ## Recording clips and data
 
@@ -87,6 +88,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
   frame.
 - Set limits first, for example 14 frames a second for video and 20 readings a second for data. A recording below them is "not
   tested", not "passed".
+- Give each joint between two clips a short fade out and in, and operate switches on camera. A hard cut between two states looked
+  like a jumping gauge needle to a viewer (observed). Compare moves in the picture with the logged values before you share a clip.
 - Windows capture calls return blue-green-red order. A second swap exchanges red and blue in the whole clip (observed).
 - A local variable without its scope (`L:NAME` where the aircraft writes `L:1:NAME`) can read 0.0 for ever with no error
   (observed). Switch the thing once and see the value change before you trust a log of zeros.
