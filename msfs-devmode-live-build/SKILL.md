@@ -34,7 +34,8 @@ Use the external package tool only for release builds; it starts its own simulat
 - After retiring a scenery source file, delete its stale compiled file before rebuilding: only that file,
   inside `<project>/_PackageInt/` or the package output folder, after listing its full path.
 - When the XML report only names missing outputs, the reason is in `BuilderLogError.txt` under the simulator's application
-  data folder. That log is not cleared between builds: note its length before you build and read only what follows.
+  data folder. That log grew over several builds (observed): note its length before you build and read what
+  follows, or all of it if the file became shorter.
 - Observed in an aircraft package: a model using `ASOBO_unique_id` failed when any node had no id, and a mesh that no node
   uses failed the optimisation step. Check both before the build.
 

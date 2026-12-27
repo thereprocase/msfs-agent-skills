@@ -21,6 +21,8 @@ First lessons from an aircraft package, compared with the existing skills.
 - Added to `msfs-sim-automation-and-capture`: recording clips and data (separate processes, rate limits, colour order, scope of
   local variables, pause check, graphics memory), confirmation dialogs, the two field-of-view values.
 - Narrowed: "`BLEND` alpha does not fade" now says that the material type was not recorded.
+- Reviewed by three agents with different work: a build and judging agent, a simulator operator and the author's lead agent.
+  Open questions are marked as untested, first of all which rule sets the order of overlapping decals.
 
 ## 0.3.0 - 2026-12-14
 

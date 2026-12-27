@@ -23,13 +23,13 @@ anything.
 
 ## A part that glows
 
-1. Lamp, jewel, bulb or lens: a separate opaque Standard material, not a decal (documented, "Cockpit And Cabin Lights").
-2. Lettering on a decal: an emission map and `emissiveBlendFactor` 1. At 0 the glow of the surface behind is used, and that
-   surface does not glow.
+1. Lamp, jewel, bulb or lens: a separate Standard material, not a decal (documented, "Cockpit And Cabin Lights"). Opaque jewels
+   worked (observed).
+2. Lettering on a decal: an emission map and `emissiveBlendFactor` 1. At 0 the emission of the surface behind is used.
 3. Give the part its own mesh, and one switch in the behaviour code (`ASOBO_GT_Emissive_Code_Template`): the code gives 0 to
    1, the material holds the full brightness.
-4. Cockpit lights: leave `EmMesh` out of the light definition when behaviour code drives the glow. The two conflict
-   (documented, "Implementing Lights").
+4. Panel and interior lamps driven by behaviour code: set `#EmMesh:""` in the light definition. A named mesh there conflicts
+   with the code (documented, "Implementing Lights").
 5. Exterior lamps: `EmMesh` alone did not switch off an emission baked into the material; six lenses glowed with every switch
    off (observed). Add the switch of point 3.
 

@@ -23,8 +23,9 @@ the scenery is made for. The Community folder is where the simulator loads add-o
 2. Run the package tool on the project file by absolute path with its no-pause option.
 3. Audit the output: error report empty, asset groups requested equal to those loaded, every size in
    `layout.json` equal to the file on disk, no leftover files from retired sources.
-4. Call it compiled only when `layout.json` exists, the error report is empty and your own check passes. An exit code of 0
-   proves nothing. Further reading: `msfs-compiled-package-verification`.
+4. Call it compiled only when the process ended with success, the error report can be parsed and holds zero errors,
+   `layout.json` matches the files and your own check of expected parts passes. Further reading:
+   `msfs-compiled-package-verification`.
 5. Compare parts, textures, animations and settings with the last released package. Every loss gets a written reason or is
    mended.
 

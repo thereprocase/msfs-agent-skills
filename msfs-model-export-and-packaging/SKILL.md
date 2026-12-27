@@ -24,13 +24,14 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 - Textures compile only from the model library's texture folder.
 - The package tool recomputes tangents.
 - Do not close a disc, cap or dome with a fan of triangles that all meet in one point. Give it a hub facet: a small polygon in
-  the middle with a ring of quads round it. A fan of 288 faces on one point compiled to a broken face list with no error
-  (observed in an aircraft package); long thin fans also shade badly. List the largest fans before building and mend them.
-- A Standard material that reads vertex colour needs white RGBA on the faces that use it, or it renders near black (observed).
+  the middle with a ring of quads round it. In one aircraft build a fan of 288 faces compiled to a broken face list with no
+  error; one of 146 survived (observed, limit and trigger unknown). List the largest fans before building and mend them.
+- A Standard material that reads vertex colour is darkened by dark values; one part rendered near black (observed). Where no
+  tint is wanted, check for white RGB and the alpha you mean. Keep authored tints and fade masks.
 - Check that every texture's `texCoord` names a UV set that exists in the mesh: one exporter version wrote a missing set
   (observed).
-- Make texture sides multiples of 4, at least 8. Pictures that were not got no compiled texture, and the package had no
-  `layout.json` (observed).
+- Each texture side must be at least 8 px and a multiple of 4 (documented, "Texturing Technical Information"); rectangles are
+  fine. In one build with wrong sides the textures and `layout.json` were missing (observed).
 
 ## LODs
 
@@ -39,9 +40,11 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
   middle LOD about a quarter of the top, lowest under 2,000 with one or two materials.
 - Interiors and figures in the top LOD only; blocks in the middle; flat lit glazing in the lowest.
 - The simulator raises the switch size for heavy LODs by vertex count; aim to halve vertices per LOD.
-- The effective switch size is the larger of `minSize` and a size taken from the vertex count (SDK page "LOD Selection
-  System"). Count vertices in the compiled model: points split at UV seams, hard edges and material borders, and two
-  compiled far models had 6 and 9 percent more than their sources (measured).
+- Start with the larger of `minSize` and the size that belongs to the vertex count (documented, "LOD Selection System"), then
+  apply the special cases: the last LOD uses 0.1 percent, the one before it at least 1 percent except on the user's aircraft,
+  which itself stays at LOD0 while its attached parts can switch. Count vertices in the compiled model: points split at UV
+  seams, hard edges and material borders. Three compiled models had 6, 9 and 17 percent more than their sources, so do not use
+  a fixed factor. Check the real switch at the graphics settings you care about.
 
 ## Model definition
 

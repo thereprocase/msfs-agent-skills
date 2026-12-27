@@ -53,9 +53,9 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
   window. Calibrate scale with two markers a known distance apart, or by moving the camera a known distance.
 - Record the render scale; a changed scale invalidates comparisons of grain and sharpness.
 - Observed once, in flight with an aircraft package: after a scripted camera was released, the simulator stopped answering
-  SimConnect. Cause unknown. Where a saved camera will do, call it by `CAMERA STATE` and `CAMERA VIEW TYPE AND INDEX`
-  (index counted from 0); this worked without window focus (seen repeatedly). Read all values back and try once more on a
-  mismatch: single calls sometimes land on another view.
+  SimConnect. Cause unknown. Where a saved camera will do, set `CAMERA STATE`, then
+  `CAMERA VIEW TYPE AND INDEX:0` for the view type and `:1` for the view within that type, counted from 0. This worked without
+  window focus (seen repeatedly). Read all three back, try once more on a mismatch, and look at the framing.
 - Two field-of-view values exist. The camera API's is described above. `InitialZoom` in an aircraft's `cameras.cfg` sets the
   horizontal field of view (measured at 16:9). Check a new camera with one still before you record a clip.
 - Wait at least 5 seconds after a camera change, and until the frame rate is steady, before a capture that judges detail.

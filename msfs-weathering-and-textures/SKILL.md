@@ -64,9 +64,10 @@ type you use.
   colour sheet can therefore cost twice a BC1 estimate: read the format from the compiled file before budgeting. With BC1
   colour, a building on two 2K sets plus emissive is about 24 MB, on three 4K sets about 140 MB. Compare with a reference
   building of the same class before deciding.
-- Model normal maps: the package tool keeps 16 bit precision from a 16 bit PNG (measured on compiled files, stored as BC5).
-  An 8 bit source showed contour lines in reflections on polished metal, 16 bit did not. The compiled size is the same.
-  This is about model textures; aerial tiles have their own rules.
+- Model normal maps: keep a 16 bit PNG through to the export. Measured on model test panels: for slopes below 0.03 the
+  compiled BC5 map differed from its 16 bit source by 0.0004 to 0.0005 RMS; rounding the source to 8 bits first gives about
+  0.0028. An 8 bit source also showed contour lines in reflections on polished metal (observed). At equal size and mips the
+  compiled file is no bigger. Aerial tiles have their own rules.
 - Lowest LOD uses 1K copies.
 
 ## Compute wear from the surface, not from the sheet

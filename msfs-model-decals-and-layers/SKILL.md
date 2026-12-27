@@ -12,16 +12,18 @@ For pictures on the ground see `msfs-projected-mesh-decals`.
 
 ## First choose: paint or layer
 
-- Anything that never changes belongs in the paint. It costs no extra mesh, material or drawing.
-- Use a layer only for what must appear, grow, wash off or differ without a new texture set.
-- Every see-through layer over a pixel draws that pixel again. Plan at most two or three layers in one place (inferred).
+- Bake fixed detail into the paint when the sheet has enough resolution. It costs no extra mesh, material or drawing.
+- Decals are worth it for fine detail that repeats, for a marking sharper than the sheet, and for variants.
+- Use a layer for what must appear, grow or wash off.
+- Every see-through layer over a pixel draws that pixel again. Two or three layers in one place is a planning figure, not a
+  measured limit: measure texture and draw cost.
 
 ## The mesh
 
 - Keep the layer at most 1 mm over the surface (documented, "Airframe Details"). The smallest height that does not flicker is
   not measured yet.
-- For dirt, the SDK describes one mesh for each kind, made from the second far model, trimmed to the places that get dirty and
-  pushed outwards so that it does not clip ("Dirt And Grime").
+- For dirt, the SDK describes one mesh for each kind, made from LOD2, trimmed to the places that get dirty and pushed outwards
+  so that it does not clip ("Dirt And Grime").
 - Observed: layers cut from coarser models did not follow the near skin, so the skin came through or the layer had to be
   pushed out by several millimetres. Measure the gap on whole triangles, not only at corners. Where a coarse layer cannot
   hold the limit, cut that part from the near skin and thin it out.
@@ -40,21 +42,26 @@ For pictures on the ground see `msfs-projected-mesh-decals`.
 
 ## Order
 
-The documentation gives two rules that do not fit together, so follow both until you have tested it:
+Documented:
 
-- "Draw Order": the number strictly sets the order of decals, higher lies above.
-- "Decal": decals on top of each other must be in the same sub-mesh.
+- "Draw Order": a higher number is drawn above a lower one.
+- "Decal": decals on top of each other should be in the same sub-mesh, or artifacts appear.
 - "Airframe Details": overlapping decals with the same material flicker; duplicate the material.
 
-Safe reading: overlapping layers in one mesh, each with its own material and its own number. If each layer needs its own
-level, it needs its own node; test that case for flicker.
+These do not fit together easily: one mesh with two materials can be exported as two primitives. Which rule wins is untested
+here. Test your own case: two overlapping layers in strong colours, first with the draw values reversed, then with the export
+order reversed, camera moving. Look at order and flicker, inspect the exported primitives, and repeat with separate nodes if
+the layers need separate levels.
 
 ## Layers that change
 
-- A node shows one level from 0 to 1. Several materials on that node share it.
-- Observed: a fixed level of one's own, handed to the dirt template, showed nothing at 0, half strength at .5 and full at 1.
+- A node shows one level from 0 to 1. Several materials on that node share it. Partial visibility needs version 2 of the
+  model behaviours.
+- Observed on two liveries: a fixed level handed to the dirt template (`GET_DIRT_LEVEL`) showed nothing at 0, half strength at
+  0.5 and full at 1.
 - Untested here: a level that changes while the simulator runs, and one that is still right after a restart.
-- Documented: vertex alpha fades the edge of a dirt mesh. Untested here.
+- A level for the whole node and a soft edge are two things. Vertex alpha is documented for the edge ("Dirt And Grime");
+  untested here.
 
 ## Checks
 
