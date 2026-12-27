@@ -88,6 +88,8 @@ Terms: "the owner" is the person the scenery is made for; the simulator usually 
   frame.
 - Set limits first, for example 14 frames a second for video and 20 readings a second for data. A recording below them is "not
   tested", not "passed".
+- Give each joint between two clips a short fade out and in, and operate switches on camera. A hard cut between two states looked
+  like a jumping gauge needle to a viewer (observed). Compare moves in the picture with the logged values before you share a clip.
 - Windows capture calls return blue-green-red order. A second swap exchanges red and blue in the whole clip (observed).
 - A local variable without its scope (`L:NAME` where the aircraft writes `L:1:NAME`) can read 0.0 for ever with no error
   (observed). Switch the thing once and see the value change before you trust a log of zeros.

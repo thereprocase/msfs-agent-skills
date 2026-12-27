@@ -56,6 +56,24 @@ Use the external package tool only for release builds; it starts its own simulat
 - If the simulator crashes while you rebuild, turn live asset reloading off and stop writing into a package's sources while
   its project is open or building. Two crashes in one aircraft project ended that way (cause inferred).
 
+## Reload an aircraft without a restart
+
+Read from the SDK documentation (SimObject Editor, Project Editor, release notes); not yet timed or tested for stability by us.
+
+| Change | Way | Restart |
+|---|---|---|
+| Cockpit cameras, lights, interactive points, contact point positions, position, angle and scale of attached objects | SimObject Editor with Live Edition: shown at once, also before saving | no |
+| Other cfg values | Live Edition on, then save: the simulator resyncs the SimObject's cfg files. The SDK says that model and other files are not reloaded this way | no |
+| Model, textures, XML, WASM, sound | Project Editor, Build and Mount on that one package | try it |
+| Release test, performance figures | cold start: an edited package stays mounted until the simulator restarts | yes |
+
+- A crash costs about as much as the restart it replaces, so trying is cheap. A reload that quietly does nothing costs more: you
+  then judge the old version. After each reload read a version mark or a changed value back.
+- Work on a copy of the sources: Live Edition writes into the files that it edits, and nothing else may write there during a build.
+- The release notes list as fixed a crash when building the package of the aircraft in use, and one on WASM reload. Check that
+  your SDK and simulator are newer than those entries.
+- Set switches and other state again after a reload. Observed: a switch went back to its default.
+
 ## Magenta pavement (observed)
 
 - After a live build in a fresh session, pavement drawn with the package's own materials rendered magenta.

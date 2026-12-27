@@ -16,6 +16,8 @@ Corrections after a review by models of other makers; each finding was checked i
 - Aerial image: what proves that a print belongs to it, datum offset apart from orientation, black seams, runway frame.
 - Projected meshes: the SDK page contradicts itself on `drawOrder`, now said so.
 - Weathering offsets that move nothing, slope of heaps, sun across seasons, real roof junctions, helper pages on loopback only.
+- Added to `msfs-devmode-live-build`: what an aircraft can reload without a restart, by the SDK documentation, and how to notice a
+  reload that did nothing. Added to `msfs-sim-automation-and-capture`: fades between clips.
 - Exclusion polygon example no longer shows a `FlattenMode` value that may flatten.
 
 ## 0.4.0 - 2026-12-27
