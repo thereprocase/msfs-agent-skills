@@ -17,7 +17,8 @@ that shows and edits the contents of one asset group.
 2. DevMode > File > Open project (once per session). File > Open recent lists earlier projects.
 3. Edit source files on disk.
 4. Project Editor > Build All in project. Repeat until the error report is empty; two passes are normal. A
-   build that replaces or removes files leaves the package unmounted until the second pass.
+   build that replaces or removes files leaves the package unmounted until the second pass: always run that one, also when
+   the first report is empty, and check that the package is mounted.
 5. Capture from fixed camera poses. Look at the capture.
 
 Use the external package tool only for release builds; it starts its own simulator instance and cannot run beside one.
@@ -34,14 +35,14 @@ Use the external package tool only for release builds; it starts its own simulat
 - After retiring a scenery source file, delete its stale compiled file before rebuilding: only that file,
   inside `<project>/_PackageInt/` or the package output folder, after listing its full path.
 - When the XML report only names missing outputs, the reason is in `BuilderLogError.txt` under the simulator's application
-  data folder. That log grew over several builds (observed): note its length before you build and read what
-  follows, or all of it if the file became shorter.
+  data folder. That log grew over several builds (observed): note its length and a hash of its content before you build. If that
+  beginning is unchanged, read what follows it; otherwise the file was replaced, so read all of it.
 - Observed in an aircraft package: a model using `ASOBO_unique_id` failed when any node had no id, and a mesh that no node
   uses failed the optimisation step. Check both before the build.
 
 ## Caching
 
-- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
+- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change, and write the new model GUID into every placement in the same step, else the object vanishes. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
 - Model geometry reloaded on Build All in the cases tested.
 - With live reload on, the simulator holds files open: write a shared texture once per export, not once per model.
 - Closing a trial project leaves its assets visible. Restart the simulator for a clean baseline.
@@ -50,7 +51,8 @@ Use the external package tool only for release builds; it starts its own simulat
   refresh them. In a later session, tiles added during the session never drew; cause unknown. Judge tiles
   after a cold start. Further reading: `msfs-aerial-tiles`.
 - Observed: a project replaced by another left its package mounted until a restart, and a second build with the same package
-  id did not mount again. Give each test step its own id.
+  id did not mount again. A new id for each test step mounts, but the package before it stays active beside it: restart, or make
+  sure that only the version under test is mounted, before you compare.
 - If the simulator crashes while you rebuild, turn live asset reloading off and stop writing into a package's sources while
   its project is open or building. Two crashes in one aircraft project ended that way (cause inferred).
 

@@ -48,7 +48,8 @@ tiles added 17 MB of compiled output and did not draw; cause unknown.
 - Options > Ground Display has Draw Airports and, separately, Draw Surface Layer with switches for apron,
   taxiway, runway, marking, patches, runway marking, grooving, cracks and sealed cracks. Test one layer, then
   restore it from the same pose.
-- A print that persists with Draw Airports off belongs to the aerial image.
+- A print belongs to the aerial image only when it stays with Draw Airports off, every Draw Surface Layer switch off and your own
+  package removed.
 - A baked shadow stays fixed when the sun moves; a live one rotates.
 - Projected covers or soft polygons over a bright print left a pale patch in green turf (observed); a
   matched grass apron hid it.

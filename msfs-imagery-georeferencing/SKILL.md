@@ -39,8 +39,10 @@ Frames from a fixed altitude are not orthographic: ground height varies, so feat
   the offset from the frame centre by `focal / (camera altitude - ground height)`.
 - The heightmap may be in ellipsoidal heights while camera altitudes are not. Find the datum offset and the
   grid's row and column orientation from stereo: seam offsets between overlapping frames give relative
-  heights; correlate them with the heightmap in each orientation.
-- Blend with steep weights and a floor on the weight sum (float underflow at seams drew a black band).
+  heights; correlate them with the heightmap in each orientation. That settles the orientation only: a constant offset does
+  not change a correlation. Take the offset from a point of known height in both systems.
+- Blend with steep weights. Where all weights of a pixel underflow to zero, use the nearest valid frame (underflow at seams
+  drew a black band; a floor on the sum alone still gives black).
 - Flying higher with a narrow lens does not avoid this: ground texture resolution drops with altitude.
 
 ## 3. Control points
@@ -51,7 +53,7 @@ Frames from a fixed altitude are not orthographic: ground height varies, so feat
 - Paint may have been repainted. Keep paint points out of the fit and use them as an independent check.
 - Manual picks are the baseline. A split-screen page (two panes, linked pan and zoom, click the same feature
   in each) gets a person through a dozen pairs in minutes. Pre-shift one pane by the current fit so misfit is visible.
-  Bind any local helper page to 127.0.0.1 or another private interface only; it has no authentication.
+  Bind any local helper page to 127.0.0.1 only: it has no authentication, and a LAN address is open to every machine there.
 - Automatic matches seeded from manual pairs must each be looked at on a contact sheet before use. Match on
   edge strength to reduce season and exposure effects. Repeating paint (centreline stripes at a fixed pitch)
   yields false matches one period off, so anchor on unique features first.
@@ -71,8 +73,9 @@ Frames from a fixed altitude are not orthographic: ground height varies, so feat
 
 - Resample onto the reference grid; write a GeoTIFF with a world file and a report of per-frame errors.
 - Check with a checkerboard of the two images at joins and at features.
-- Read positions in a runway frame (`s` metres along the runway from its pavement end, `c` metres right of the
+- Read positions in a runway frame (`s` metres along the runway from the pavement end you name, looking down the runway from there, `c` metres right of the
   centreline) and note which frame of the source each came from.
 - Choose the reference among several sources by testing each against known runway edges.
 - Record the imagery date with every reading.
-- Check periodically for an official orthorectified release; it replaces all of this.
+- Check periodically for an official orthorectified release. It replaces the rectifying, not the check of its position against
+  the simulator's own points.

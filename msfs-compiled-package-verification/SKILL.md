@@ -26,8 +26,9 @@ pictures lay in a folder inside the model and not in the shared `ModelLib/textur
 
 - The XML report can name only the missing outputs. `BuilderLogError.txt` under the simulator's application data folder names
   the file, the node and the cause.
-- That log grew over several runs (observed on Windows). Note its length before you start and read what follows; if the file is
-  shorter afterwards it was replaced, so read all of it.
+- That log grew over several runs (observed on Windows). Note its length and a hash of its content before you start.
+  If that beginning is unchanged, read what follows it; otherwise the file was replaced, so read all of it. A new log can be
+  longer than the old one.
 
 ## Quiet failures seen
 

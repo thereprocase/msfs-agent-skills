@@ -12,8 +12,8 @@ the scenery is made for; decisions marked as the owner's are not the agent's to 
 
 - One tiling base texture per material.
 - Give every separate part (each roof plane, wall run, rooftop unit) its own UV offset from a hash of its
-  name, so a rebuild repeats it. Whole-number offsets leave a tiling base unchanged and move anything
-  layered on it.
+  name, so a rebuild repeats it. Whole-number offsets leave a tiling base unchanged and move what is layered on
+  it, unless offset times `UVScale` is whole too: 1000 x 0.173 = 173 moves nothing. Check the fraction.
 - Layer one shared low-frequency mottle over every material as a detail map:
   `"extensions": {"ASOBO_material_detail_map": {"UVScale": n, "detailColorTexture": {"index": i}}}`.
   The detail image needs a slot file naming `MTL_BITMAP_ADD_DECAL0`, and cannot be reused in another slot.

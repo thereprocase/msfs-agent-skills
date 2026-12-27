@@ -59,7 +59,7 @@ Terrain gives mass and shadow; a model gives the shape.
 1. A low swell (about 0.35 m, wide falloff) under each heap, so the foot sits on a rise. The point the mesh
    makes stays inside the model.
 2. A low-poly heap model on top: bell profile `z = h/2 (1 + cos(pi t))` with `t` from centre to edge, which
-   gives a rounded top, about 30 degrees at mid-slope and a foot that flares flat. A plain dome meets the
+   gives a rounded top and a foot that flares flat. The slope half way is atan(pi h / 2R): 30 degrees at h = 0.37 R. A plain dome meets the
    ground at a hard edge and reads as a boulder.
 3. Lopsided footprint, lobes on the outline, random heading, different seed per heap. About 400 triangles each.
 4. Paint a matching apron on the ground under the foot. In our scenery test the attempted fades of a model edge (vertex-colour alpha, texture alpha with `BLEND`) drew solid; the material type was not recorded. Further reading: `msfs-projected-mesh-decals`, and `msfs-model-decals-and-layers` for materials that did fade.
