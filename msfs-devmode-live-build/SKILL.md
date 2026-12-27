@@ -42,7 +42,7 @@ Use the external package tool only for release builds; it starts its own simulat
 
 ## Caching
 
-- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change, and write the new model GUID into every placement in the same step, else the object vanishes. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release.
+- Observed for ground materials: a texture or material changed under the same name stayed cached for the session. Model textures reloaded in an earlier session. When in doubt, rename: give changed textures, and the models that use them, a revision suffix (`-r2`, `-r3`) so that names and GUIDs change, and write the new model GUID into every placement in the same step, else the object vanishes. Delete only the superseded texture and model files that you created, after listing them. Return to plain names before a release: that changes the GUIDs again, so write them into the placements again too.
 - Model geometry reloaded on Build All in the cases tested.
 - With live reload on, the simulator holds files open: write a shared texture once per export, not once per model.
 - Closing a trial project leaves its assets visible. Restart the simulator for a clean baseline.

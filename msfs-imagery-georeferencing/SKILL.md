@@ -47,7 +47,7 @@ Frames from a fixed altitude are not orthographic: ground height varies, so feat
 
 ## 3. Control points
 
-- Ground plane only: paint ends, pavement corners, light bases, pole bases, joint crossings. Never roofs,
+- Ground plane only: pavement corners, paint ends (as a check, see below), light bases, pole bases, joint crossings. Never roofs,
   tree crowns, shadows or vehicles; they lean in imagery that is not orthorectified.
 - Spread over the whole area; a fit is valid only inside its points.
 - Paint may have been repainted. Keep paint points out of the fit and use them as an independent check.
