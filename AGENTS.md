@@ -23,6 +23,7 @@ follow it. Read more than one when the work spans them.
 | Proving what a build wrote; a part or texture missing with no error | `msfs-compiled-package-verification/SKILL.md` |
 | Decals, markings and dirt layers on a model | `msfs-model-decals-and-layers/SKILL.md` |
 | Lamps, dials and lit lettering on an aircraft | `msfs-aircraft-lights-and-glowing-parts/SKILL.md` |
+| Inspecting model geometry offline, section cuts and repeatable shots | `msfs-model-viewer/SKILL.md` |
 | Packaging a release bundle | `msfs-release-checklist/SKILL.md` |
 | Briefing another agent, reporting to the owner, publishing a repository | `agent-collaboration-for-scenery/SKILL.md` |
 

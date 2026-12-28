@@ -7,6 +7,10 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 - MINOR: new skills, new lessons, or guidance that changes what an agent does.
 - MAJOR: skills renamed, removed or restructured so that an installed copy must be replaced.
 
+## 0.6.0 - 2026-12-27
+
+Added msfs-model-viewer with a local setup guide, a synthetic model, comparison shots and geometry checks.
+
 ## 0.5.0 - 2026-12-27
 
 Corrections after a review by models of other makers; each finding was checked in the text, some against the SDK page or by calculation.

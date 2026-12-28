@@ -1,0 +1,57 @@
+{
+  "roots": [
+    "sample"
+  ],
+  "cache": ".viewer-cache",
+  "port": 8765,
+  "link_address": "",
+  "browser": "",
+  "models": [
+    {
+      "label": "Boxes",
+      "dir": "sample",
+      "model": "small.gltf"
+    }
+  ],
+  "parts": {
+    "centre": {
+      "seeds": [
+        "box 1"
+      ],
+      "margin": 0.03
+    }
+  },
+  "states": {
+    "door": {
+      "default": 0,
+      "variables": {
+        "A:INTERACTIVE POINT OPEN:0": 100
+      }
+    }
+  },
+  "frame": null,
+  "private_nodes": [
+    "box 6"
+  ],
+  "default_livery": "",
+  "behaviour_folder": null,
+  "head_boxes": {
+    "inside": {
+      "min": [
+        -0.3,
+        1.25,
+        -0.3
+      ],
+      "max": [
+        0.3,
+        1.55,
+        0.3
+      ],
+      "steps": [
+        2,
+        2,
+        2
+      ]
+    }
+  }
+}

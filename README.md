@@ -8,7 +8,7 @@ seen to work or fail there. Check the installed SDK documentation before relying
 
 Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 
-Current version: **0.4.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Current version: **0.6.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
@@ -32,6 +32,7 @@ release, so an installed copy can be compared by its `VERSION` file.
 | `msfs-compiled-package-verification` | Proving what the package tool wrote; finding parts or textures that vanished without an error. |
 | `msfs-model-decals-and-layers` | Markings and dirt layers on a model: flicker, order, height, layers that change. |
 | `msfs-aircraft-lights-and-glowing-parts` | Lamps, dials and lit lettering that must glow, go dark or light their surroundings. |
+| `msfs-model-viewer` | Inspecting source models offline, comparing views and measuring sections. |
 | `msfs-release-checklist` | Turning a project into a release bundle and recording what it contains. |
 | `agent-collaboration-for-scenery` | Briefing another agent, reporting to the owner, publishing a repository. |
 

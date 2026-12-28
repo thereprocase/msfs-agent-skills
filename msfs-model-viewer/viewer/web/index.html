@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="view-version" content="__VIEW_VERSION__">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Model viewer</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #15181c; color: #e6e8eb; font: 15px/1.3 system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button, select { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #4a5058; background: #262b32; }
+  button.on { background: #2f5fae; border-color: #6f9be0; }
+  button:disabled { opacity: .4; }
+  #top { position: fixed; left: 0; right: 0; top: 0; display: flex; gap: 6px; padding: 6px; padding-top: max(6px, env(safe-area-inset-top)); align-items: center; pointer-events: none; }
+  #top > * { pointer-events: auto; }
+  #note { flex: 1; min-width: 0; background: rgba(18, 20, 24, .78); padding: 6px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); background: rgba(18, 20, 24, .86); }
+  .row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .row::-webkit-scrollbar { display: none; }
+  .row > * { flex: 0 0 auto; }
+  #split { flex: 1 0 140px; min-height: 44px; }
+  #sheet, #pick { position: fixed; left: 6px; right: 6px; background: rgba(22, 25, 30, .96); border: 1px solid #4a5058; border-radius: 10px; padding: 10px; display: none; }
+  #sheet { top: 60px; max-height: 60vh; overflow: auto; }
+  #pick { bottom: 172px; }
+  body.walk #pick { bottom: auto; top: 62px; right: 112px; }   /* in Walk the stick must stay free */
+  #note.bad { background: #8a2a1f; color: #fff; }
+  #sheet.open, #pick.open { display: block; }
+  #sheet .row { flex-wrap: wrap; overflow: visible; }
+  #sheet h2 { font-size: 15px; margin: 8px 0 6px; color: #aab1ba; font-weight: 600; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 110px; background: #101215; border: 1px solid #4a5058; border-radius: 8px; padding: 8px; font: 12px/1.3 ui-monospace, monospace; }
+  #walk { padding: 0; display: flex; overflow: hidden; }
+  #walk span { padding: 10px 12px; }
+  #walk span.on { background: #2f5fae; color: #fff; }
+  #stale { position: fixed; left: 10%; right: 10%; top: 38%; padding: 18px; font-size: 18px; background: #2f5fae; color: #fff; border: 2px solid #fff; border-radius: 12px; display: none; z-index: 9; }
+  #pins { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+  .pin { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: 700; font-size: 16px; line-height: 26px; text-align: center; pointer-events: auto; display: none; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+  .pin.fault { background: #c2362b; } .pin.question { background: #2f5fae; } .pin.idea { background: #2e8b57; }
+  .pin.done { background: #6b7280; border-color: #c9ced6; } .pin.in_work { border-style: dashed; } .pin.waiting { opacity: .6; border-style: dotted; }
+  .pin.changed { outline: 3px solid #ffd23f; } .pin.draft { background: #ffd23f; color: #111; pointer-events: none; }
+  #notesheet, #noteview { position: fixed; left: 6px; right: 6px; top: 62px; background: #16191e; border: 1px solid #4a5058; border-radius: 10px; padding: 10px; display: none; z-index: 4; max-height: 60vh; overflow-y: auto; }
+  #notesheet.open, #noteview.open { display: block; }
+  #notetext { width: 100%; box-sizing: border-box; font: 16px/1.35 system-ui, sans-serif; background: #0f1215; color: #e6e8eb; border: 1px solid #4a5058; border-radius: 8px; padding: 8px; margin: 6px 0; }
+  #notepart, #nvpart { color: #aab2bd; font-size: 13px; overflow-wrap: anywhere; }
+  #nvtext { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; font-size: 16px; }
+  #nvchanged { display: none; color: #111; background: #ffd23f; border-radius: 6px; padding: 3px 8px; margin: 6px 0; font-weight: 600; }
+  .answer { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid #6f9be0; padding-left: 8px; margin: 6px 0; }
+  #notecount, #notestatus { align-self: center; color: #aab2bd; font-size: 13px; }
+  #notewait { position: fixed; left: 6px; right: 112px; top: 62px; background: #7a5a00; color: #fff; border-radius: 8px; padding: 6px 10px; display: none; font-size: 13px; }
+  .shot #pins, .shot #notesheet, .shot #noteview, .shot #notewait { display: none !important; }
+  /* The cut panel lies over the bottom bars, which are not needed while one cuts, and leaves the picture free. */
+  #cutpanel { position: fixed; left: 0; right: 0; bottom: 0; background: #16191e; border-top: 1px solid #4a5058; padding: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); display: none; z-index: 3; }
+  #cutpanel.open { display: block; }
+  body.walk #cutpanel { bottom: auto; top: 62px; left: 6px; right: 112px; border: 1px solid #4a5058; border-radius: 10px; }
+  #cutpos { width: 100%; height: 34px; margin: 6px 0; touch-action: none; }
+  #cutread, #measureread { white-space: pre-line; font-size: 14px; padding: 2px 4px; }
+  #measureread { color: #ffd23f; font-weight: 600; }
+  #measure { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+  .shot #cutpanel, .shot #measure { display: none !important; }
+  #tools { position: fixed; right: 6px; top: 62px; display: flex; flex-direction: column; gap: 6px; }
+  #tools button { background: rgba(38, 43, 50, .88); }
+  #dot { position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: rgba(255, 255, 255, .9); border: 2px solid #2f5fae; display: none; pointer-events: none; }
+  #stick { position: fixed; left: 14px; bottom: 150px; width: 120px; height: 120px; border-radius: 50%; background: rgba(38, 43, 50, .6); border: 2px solid #6f7a87; display: none; touch-action: none; }
+  #stick div { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: #6f9be0; pointer-events: none; }
+  #hint { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(18, 20, 24, .86); border: 1px solid #4a5058; border-radius: 10px; padding: 12px 16px; white-space: pre; display: none; pointer-events: none; font-size: 17px; line-height: 1.6; }
+  .shot #tools, .shot #stick, .shot #dot, .shot #hint { display: none !important; }
+  #pass { font-size: 12px; color: #9aa2ab; padding: 0 4px 2px; }
+  #fault { position: fixed; left: 6px; right: 6px; top: 60px; background: #5a1d1d; border: 1px solid #c96; border-radius: 10px; padding: 10px; display: none; white-space: pre-wrap; }
+  .shot #top, .shot #bar, .shot #sheet, .shot #pick { display: none !important; }
+</style>
+<!-- The import map stands before every module preload: a module fetched earlier cannot resolve "three". -->
+<script type="importmap">
+{ "imports": { "three": "/web/vendor/three/build/three.module.min.js", "three/addons/": "/web/vendor/three/addons/" } }
+</script>
+<link rel="modulepreload" href="/web/vendor/three/build/three.module.min.js">
+<link rel="modulepreload" href="/web/vendor/three/build/three.core.min.js">
+<link rel="modulepreload" href="/web/nav.js">
+<link rel="modulepreload" href="/web/cut.js">
+<link rel="modulepreload" href="/web/vendor/three/addons/environments/RoomEnvironment.js">
+<link rel="modulepreload" href="/web/viewer.js">
+<script>window.bootModels = fetch('/api/models').then((r) => r.json());</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top"><div id="note">Loading</div><button id="walk"><span id="mo" class="on">Orbit</span><span id="mw">Walk</span></button><button id="menu">Menu</button></div>
+<div id="tools"><button id="home">Home</button><button id="back">Back</button><button id="cut">Cut</button><button id="notebtn">Note</button><button id="pace" style="display:none">Normal</button></div>
+<div id="pins"></div>
+<div id="notewait"></div>
+<div id="notesheet">
+  <div id="notepart"></div>
+  <textarea id="notetext" maxlength="2000" rows="3" placeholder="What do you see here?" autocapitalize="sentences" autocomplete="off" spellcheck="true" enterkeyhint="enter"></textarea>
+  <div class="row"><button data-kind="fault" class="on">Fault</button><button data-kind="question">Question</button><button data-kind="idea">Idea</button><span id="notecount">0 / 2000</span></div>
+  <div class="row"><button id="notesend">Send</button><button id="notecancel">Cancel</button><span id="notestatus"></span></div>
+</div>
+<div id="noteview">
+  <b id="nvhead"></b><div id="nvpart"></div><div id="nvchanged">The part has changed since this note.</div>
+  <div id="nvtext"></div><div id="nvanswers"></div>
+  <div class="row"><button id="nvclose">Close</button></div>
+</div>
+<svg id="measure"></svg>
+<div id="cutpanel">
+  <div class="row"><button data-cut="sta">Z axis</button><button data-cut="bl">X axis</button><button data-cut="wl">Y axis</button><button id="cuttap">Tap a point</button></div>
+  <input id="cutpos" type="range" min="0" max="1000" value="500" aria-label="Move the cut">
+  <div class="row"><button id="cutflip">Other side</button><select id="cutslice" aria-label="Slice"><option value="0">Whole side</option><option value="1">Slice 1 mm</option><option value="2">Slice 2 mm</option><option value="5">Slice 5 mm</option><option value="10">Slice 10 mm</option><option value="25">Slice 25 mm</option><option value="50">Slice 50 mm</option><option value="100">Slice 100 mm</option><option value="250">Slice 250 mm</option></select>
+    <button id="cutlook">Look straight</button><button id="cutmeasure">Measure</button><button id="cutoff">No cut</button><button id="cutclose">Close</button></div>
+  <div id="cutread"></div><div id="measureread"></div>
+</div>
+<div id="dot"></div>
+<div id="stick"><div></div></div>
+<div id="hint"></div>
+<div id="fault"></div>
+<button id="stale"></button>
+<div id="pick"><div id="picktext"></div><div class="row" style="margin-top:8px"><button id="pickcopy">Copy</button><button id="pickhide">Hide part</button><button id="pickonly">Only this</button><button id="pickclose">Close</button></div></div>
+<div id="sheet">
+  <h2>Model</h2>
+  <div class="row"><select id="newmodel" title="New"></select><select id="oldmodel" title="Old"></select><input id="paint" placeholder="Livery folder" aria-label="Livery folder"><select id="which"><option value="exterior">Outside model</option><option value="interior">Inside model</option></select></div>
+  <h2>Places</h2>
+  <div class="row" id="places"></div>
+  <h2>State</h2>
+  <div class="row" id="states"></div>
+  <h2>Numbers</h2>
+  <div id="stats" style="white-space:pre-wrap;font-size:13px;color:#aab1ba"></div>
+  <h2>Share</h2>
+  <div class="row"><button id="copylink">Copy link</button><button id="copyspec">Copy spec</button><button id="copycmd">Copy command</button><button id="showall">Show all parts</button></div>
+  <textarea id="spectext" spellcheck="false" placeholder="Paste a spec here, then press Use spec"></textarea>
+  <div class="row" style="margin-top:6px"><button id="usespec">Use spec</button><button id="closesheet">Close</button></div>
+</div>
+<div id="bar">
+  <div class="row">
+    <button data-layout="new">New</button><button data-layout="old">Old</button><button data-layout="wipe">Wipe</button><button data-layout="pair">Pair</button><button data-layout="diff">Difference</button>
+    <input id="split" type="range" min="0" max="1" step="0.002" value="0.5" aria-label="Wipe position">
+  </div>
+  <div class="row">
+    <select id="part" aria-label="Part"></select>
+    <select id="mode" aria-label="Look"><option value="material">Material</option><option value="clay">Clay</option><option value="zebra">Zebra</option><option value="wire">Wire</option></select>
+    <select id="camera" aria-label="Camera"></select>
+    <button id="proj">Perspective</button>
+    <button id="near">Around: shown</button>
+  </div>
+  <div id="pass">A picture from this page is never a pass. The simulator decides.</div>
+</div>
+<script>
+  const reportFault = (text) => {
+    const box = document.getElementById('fault'); box.style.display = 'block'; box.textContent = String(text);
+    const token = new URLSearchParams(location.search).get('shot');
+    if (token) fetch(`/api/shot/${token}/fault`, { method: 'POST', body: String(text) }).catch(() => {});
+  };
+  addEventListener('error', (e) => reportFault(`${e.message} ${e.filename || ''}:${e.lineno || ''}`));
+  addEventListener('unhandledrejection', (e) => reportFault(e.reason && (e.reason.stack || e.reason.message || e.reason)));
+</script>
+<script type="module" src="/web/viewer.js"></script>
+</body>
+</html>
