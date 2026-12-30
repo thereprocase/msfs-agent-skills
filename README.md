@@ -8,7 +8,7 @@ seen to work or fail there. Check the installed SDK documentation before relying
 
 Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 
-Current version: **0.6.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Current version: **0.6.1** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
@@ -63,6 +63,5 @@ Author: Repro (thereprocase)
 
 ## Licence
 
-Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0); see `LICENSE`.
-Credit "Repro (thereprocase)", link to this repository, say what you changed, and share your version under
-the same licence.
+MIT; see `LICENSE`. Use, change and share the skills for any purpose; keep the copyright notice with copies.
+The model viewer includes three.js under its own MIT licence, `msfs-model-viewer/viewer/web/vendor/three/LICENSE`.
