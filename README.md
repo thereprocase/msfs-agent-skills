@@ -8,13 +8,14 @@ seen to work or fail there. Check the installed SDK documentation before relying
 
 Markers: "observed" is simulator behaviour seen once, given with its symptom; "seen repeatedly" is behaviour seen in several sessions; "inferred" is reasoned, not tested; "untested" has not been tried; "cause unknown" means the effect was seen and not explained. Verify before relying on any of them.
 
-Current version: **0.6.1** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
+Current version: **0.7.0** (see `CHANGELOG.md`). Versions follow semantic versioning; each is a git tag and a
 release, so an installed copy can be compared by its `VERSION` file.
 
 ## Skills
 
 | Folder | Use it when |
 |---|---|
+| `fs24-airport-go` | **Start here for a whole airport:** any real airport, from a code to a package, in sprints with a decision by the person after each. Brings its own tools. |
 | `msfs-scenery-standards` | Accepting or reviewing any scenery work: the rules a zone must pass. |
 | `msfs-devmode-live-build` | Building and looking at scenery in a running simulator through DevMode. |
 | `msfs-ground-materials-and-patches` | Authoring ground materials, aprons and patches over the aerial image. |

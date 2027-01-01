@@ -7,6 +7,12 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 - MINOR: new skills, new lessons, or guidance that changes what an agent does.
 - MAJOR: skills renamed, removed or restructured so that an installed copy must be replaced.
 
+## 0.7.0 - 2026-12-31
+
+Added fs24-airport-go: a workflow in twelve sprints for a whole airport anywhere on earth, with or without an older scenery, and its tools: workspace and decisions, planning map, grid walk sheets,
+runway and offset checks, airfield light checks and sketches, lamp placement, day and night renders, checkpoint pages, a privacy scan and a package writer. The package writer's output passes the SDK
+schema; it has not been built or loaded in the simulator yet.
+
 ## 0.6.1 - 2026-12-30
 
 Licence changed from CC BY-NC-SA 4.0 to MIT, so that anybody can use the skills. No skill changed.

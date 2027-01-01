@@ -480,8 +480,8 @@ def to_xml(ws, lights, everything=False):
                 unmapped.add(preset)
             groups.setdefault((name, preset, heading), []).append(light)
     root = ET.Element('ApronEdgeLights')
-    for i, ((name, preset, heading), row) in enumerate(groups.items(), 1):
-        element = ET.SubElement(root, 'EdgeLights', displayName=f'Lights {name}', preset=preset, snapToVertices='TRUE', ref=f'lights-{i}')
+    for (name, preset, heading), row in groups.items():
+        element = ET.SubElement(root, 'EdgeLights', displayName=f'Lights {name}', preset=preset, snapToVertices='TRUE')
         if heading:
             try:
                 element.set('heading', f'{float(heading) % 360:g}')

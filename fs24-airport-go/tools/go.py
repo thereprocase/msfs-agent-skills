@@ -13,7 +13,7 @@ from fs24go.core import WorkspaceError  # noqa: E402
 os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'
 
 # Each module has COMMANDS = {name: (help, add_arguments(parser), run(args))}. run returns an exit code or None.
-MODULES = ('project', 'layout', 'lights', 'lamps', 'pictures')
+MODULES = ('project', 'layout', 'lights', 'lamps', 'pictures', 'package')
 
 
 def main(argv=None):

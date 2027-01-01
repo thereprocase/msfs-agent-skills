@@ -22,6 +22,9 @@ LAYERS = (('base', 'Base image'), ('runways', 'Runways'), ('pavement', 'Pavement
 SPRINTS = ('Charter', 'Sources and frame', 'Base image', 'First light', 'Ground walk', 'Building rough-in', 'Lights', 'Full load',
            'Terrain', 'Surfaces', 'Life', 'Speed and release')
 STEPS = ('nothing', 'information', 'rough-in', 'in the simulator', 'finished')
+# Work that is wasted when an earlier load shows that the chain or the base is wrong: (first sprint that waits, sprint that must be done, why).
+GATES = ((8, 7, 'detail is made only after everything was seen in the simulator together'),
+         (4, 3, 'nobody has seen yet that a package loads and lies in the right place'))
 FOLDERS = ('layout', 'official', 'buildings', 'lamps', 'out', 'local', 'references')
 
 
@@ -55,6 +58,40 @@ def sprint_number(number):
 
 def decided(decisions, number):
     return any(str(d.get('sprint')) == str(number) and str(d.get('words', '')).strip() for d in decisions)
+
+
+def add_because(p):
+    p.add_argument('--because', metavar='TEXT', help='go past a closed gate; the reason is recorded in decisions.json')
+
+
+def pass_gate(ws, what, needed, why, because):
+    """Stops work that an unfinished sprint does not allow yet, or records why it goes on."""
+    if because is None:
+        raise WorkspaceError(f'{what}: refused, because sprint {needed} ({SPRINTS[needed]}) is still open. Reason: {why}. '
+                             f'Finish sprint {needed} first, or repeat the command with --because "TEXT" if the person wants it anyway')
+    if not because.strip():
+        raise WorkspaceError('--because is empty; give the reason')
+    decisions = load_decisions(ws)
+    # "words" stays empty: it holds only what the person wrote, and an entry with words would count as the decision of the sprint.
+    decisions.append({'sprint': needed, 'when': datetime.now().isoformat(timespec='minutes'), 'words': '', 'means': f'{what} while sprint {needed} is open',
+                      'because': because.strip()})
+    write_json(ws.path('decisions.json'), decisions)
+    print(f'gate of sprint {needed} passed, reason recorded in decisions.json')
+
+
+def update_next(ws, state, decisions):
+    """Keep the title of NEXT.md true, as long as nobody gave it another one."""
+    file = ws.path('NEXT.md')
+    if not file.is_file():
+        return
+    first, _, rest = file.read_text(encoding='utf-8-sig').partition('\n')
+    ours = [f'# Next: sprint {n}, {name}' for n, name in enumerate(SPRINTS)]
+    decided_too, finished = ', decided but not closed', '# Next: all sprints are done'
+    if first.strip() not in ('# Next', finished, *ours, *(title + decided_too for title in ours)):
+        return
+    number = next_sprint(state)
+    title = finished if number is None else ours[number] + (decided_too if decided(decisions, number) else '')
+    write_text(file, f'{title}\n{rest}')
 
 
 # ---------------------------------------------------------------- new
@@ -157,67 +194,124 @@ def run_status(args):
     print('\nNext open sprint: ' + ('none, all done' if number is None else f'{number}, {SPRINTS[number]}'))
     if decisions:
         last = decisions[-1]
-        print(f'Last decision (sprint {last.get("sprint")}, {last.get("when", "")}): {last.get("words", "")}')
+        said = last.get('words') or f'{last.get("means", "")}, because: {last.get("because", "")}'
+        print(f'Last decision (sprint {last.get("sprint")}, {last.get("when", "")}): {said}')
     else:
         print('Last decision: none')
     print(f'Airfield lights: {len(ws.rows("layout", "lights.csv"))}   Buildings: {count_buildings(ws)}   Lamps: {len(ws.rows("lamps", "lamps.csv"))}')
 
 
 def add_set(p):
+    # argparse would take "-33.9,151.2" for an option without this.
+    p._negative_number_matcher = re.compile(r'^-\.?\d')
     p.add_argument('target', nargs='?', metavar='AREA_OR_LAYER', help='area id, layer id or AREA.LAYER')
     p.add_argument('step', nargs='?', metavar='STEP', help='0 nothing, 1 information, 2 rough-in, 3 in the simulator, 4 finished')
-    p.add_argument('--add-area', nargs=4, metavar=('ID', 'NAME', 'U', 'V'), help='new area; U, V are meters in the drawing frame')
+    p.add_argument('--add-area', nargs='+', metavar=('ID', 'NAME_U_V'), help='new area; U, V are meters in the drawing frame, or use --at')
+    p.add_argument('--move', nargs='+', metavar=('ID', 'U_V'), help='put an area somewhere else')
+    p.add_argument('--remove', metavar='ID', help='take an area out of the plan')
+    p.add_argument('--at', metavar='LAT,LON', help='place for --add-area or --move, instead of U V')
+    add_because(p)
+
+
+def area_place(ws, numbers, at):
+    """u, v from two numbers or from --at LAT,LON."""
+    if bool(numbers) == bool(at):
+        raise WorkspaceError('give the place once: U V in meters, or --at LAT,LON')
+    if at:
+        from .layout import place
+        pair = at.split(',')
+        if len(pair) != 2:
+            raise WorkspaceError(f'--at "{at}": use LAT,LON, for example --at 50.01,8.02')
+        return tuple(round(x, 1) for x in place(ws.frame, *pair, '--at'))
+    try:
+        u, v = map(float, numbers)
+    except ValueError:
+        raise WorkspaceError('U and V must be two numbers (meters)') from None
+    if not (math.isfinite(u) and math.isfinite(v)):
+        raise WorkspaceError('the area needs finite U and V')
+    return u, v
+
+
+def change_area(ws, state, args):
+    """--add-area, --move and --remove. Returns what was done."""
+    areas = {a['id']: a for a in state['areas']}
+    if args.add_area:
+        if len(args.add_area) not in (2, 4):
+            raise WorkspaceError('usage: set --add-area ID NAME U V, or set --add-area ID NAME --at LAT,LON (a name with spaces needs quotes)')
+        ident, name, *numbers = args.add_area
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', ident):
+            raise WorkspaceError(f'area id "{ident}": use letters, digits, "_" or "-"')
+        # One shared name space, or "set ID STEP" would be ambiguous.
+        if ident in areas or any(ident == x['id'] for x in state['layers']):
+            raise WorkspaceError(f'"{ident}" is already an area or a layer')
+        if not name.strip():
+            raise WorkspaceError('the area needs a name')
+        u, v = area_place(ws, numbers, args.at)
+        state['areas'].append({'id': ident, 'name': name, 'u': u, 'v': v, 'layers': {}})
+        return f'added area {ident} at U {u:g}, V {v:g}'
+    ident = args.remove if args.remove is not None else args.move[0]
+    if ident not in areas:
+        raise WorkspaceError(f'no area "{ident}". Areas: {", ".join(areas) or "none yet"}')
+    area = areas[ident]
+    if args.remove is not None:
+        if args.at:
+            raise WorkspaceError('--at does not go with --remove')
+        state['areas'] = [a for a in state['areas'] if a is not area]
+        own = ', '.join(f'{k} {v}' for k, v in (area.get('layers') or {}).items())
+        # Told in full, so that it can be typed in again.
+        return f'removed area {ident} ("{area.get("name", "")}", U {area.get("u")}, V {area.get("v")}, steps: {own or "none"})'
+    if len(args.move) not in (1, 3):
+        raise WorkspaceError('usage: set --move ID U V, or set --move ID --at LAT,LON')
+    before = area.get('u'), area.get('v')
+    area['u'], area['v'] = area_place(ws, args.move[1:], args.at)
+    return f'moved area {ident} from U {before[0]}, V {before[1]} to U {area["u"]:g}, V {area["v"]:g}'
+
+
+def set_step(state, target, step):
+    """Returns what was set, in words."""
+    areas, layers = {a['id']: a for a in state['areas']}, {x['id']: x for x in state['layers']}
+    valid = f'areas: {", ".join(areas) or "none yet"}\nlayers: {", ".join(layers) or "none"}'
+    area, dot, layer = target.partition('.')
+    if target in layers:
+        layers[target]['step'] = step
+        return f'layer {target}'
+    if dot and area in areas and layer in layers:
+        areas[area].setdefault('layers', {})[layer] = step
+        return target
+    if target in areas:
+        # An area has no step of its own, only per layer.
+        areas[target]['layers'] = {name: step for name in layers}
+        return f'area {target}, all {len(layers)} layers'
+    raise WorkspaceError(f'unknown "{target}". Valid ids:\n{valid}')
 
 
 def run_set(args):
     ws = Workspace(args.ws)
     state = load_state(ws)
-    areas = {a['id']: a for a in state['areas']}
-    layers = {x['id']: x for x in state['layers']}
-    if args.add_area:
-        if args.target is not None:
-            raise WorkspaceError('give either --add-area or a target and step, not both')
-        ident, name, u, v = args.add_area
-        if not re.fullmatch(r'[A-Za-z0-9_-]+', ident):
-            raise WorkspaceError(f'area id "{ident}": use letters, digits, "_" or "-"')
-        # One shared name space, or "set ID STEP" would be ambiguous.
-        if ident in areas or ident in layers:
-            raise WorkspaceError(f'"{ident}" is already an area or a layer')
-        try:
-            u, v = float(u), float(v)
-        except ValueError:
-            raise WorkspaceError('U and V must be numbers (meters)') from None
-        if not (math.isfinite(u) and math.isfinite(v) and name.strip()):
-            raise WorkspaceError('the area needs a name and finite U and V')
-        state['areas'].append({'id': ident, 'name': name, 'u': u, 'v': v, 'layers': {}})
+    jobs = [x for x in (args.add_area, args.move, args.remove) if x is not None]
+    if jobs:
+        if len(jobs) > 1 or args.target is not None:
+            raise WorkspaceError('give only one of --add-area, --move, --remove, or a target and step')
+        done = change_area(ws, state, args)
         write_json(ws.path('state.json'), state)
-        print(f'added area {ident}')
+        print(done)
         return
-    if args.target is None or args.step is None:
-        raise WorkspaceError('usage: set AREA_OR_LAYER STEP, set AREA.LAYER STEP, or set --add-area ID NAME U V')
+    if args.target is None or args.step is None or args.at:
+        raise WorkspaceError('usage: set AREA_OR_LAYER STEP, set AREA.LAYER STEP, or set with --add-area, --move or --remove')
     if args.step not in ('0', '1', '2', '3', '4'):
         raise WorkspaceError(f'step "{args.step}": must be 0, 1, 2, 3 or 4')
     step = int(args.step)
-    valid = f'areas: {", ".join(areas) or "none yet"}\nlayers: {", ".join(layers) or "none"}'
-    if '.' in args.target:
-        area, layer = args.target.split('.', 1)
-        if area not in areas or layer not in layers:
-            raise WorkspaceError(f'unknown "{args.target}". Valid ids:\n{valid}')
-        areas[area].setdefault('layers', {})[layer] = step
-    elif args.target in layers:
-        layers[args.target]['step'] = step
-    elif args.target in areas:
-        # An area has no step of its own, only per layer.
-        areas[args.target]['layers'] = {layer: step for layer in layers}
-    else:
-        raise WorkspaceError(f'unknown "{args.target}". Valid ids:\n{valid}')
+    done = f'{set_step(state, args.target, step)}: {step_text(step)}'
+    if step >= 3 and state['sprints'].get('3') != 'done':
+        pass_gate(ws, f'setting {args.target} to step {step_text(step)}', 3, GATES[1][2], args.because)
     write_json(ws.path('state.json'), state)
-    print(f'{args.target}: {step_text(step)}')
+    print(done)
 
 
 def add_sprint(p):
     p.add_argument('number', type=int, metavar='N')
     p.add_argument('state', choices=('open', 'done'))
+    add_because(p)
 
 
 def run_sprint(args):
@@ -227,8 +321,14 @@ def run_sprint(args):
         raise WorkspaceError('sprint 0 (charter) comes first; finish it before any other sprint')
     if args.state == 'done' and not decided(load_decisions(ws), args.number):
         raise WorkspaceError(f'sprint {key} has no decision. Show the checkpoint, then: go.py decide {key} --words "..."')
+    if args.state == 'done':
+        # One reason covers both gates; each that is passed gets its own record.
+        for first, needed, why in GATES:
+            if args.number >= first and state['sprints'].get(str(needed)) != 'done':
+                pass_gate(ws, f'closing sprint {key} ({SPRINTS[args.number]})', needed, why, args.because)
     state['sprints'][key] = args.state
     write_json(ws.path('state.json'), state)
+    update_next(ws, state, load_decisions(ws))
     print(f'sprint {key}, {SPRINTS[args.number]}: {args.state}')
 
 
@@ -252,6 +352,7 @@ def run_decide(args):
     decisions = load_decisions(ws)
     decisions.append({'sprint': args.number, 'when': when, 'words': args.words, 'means': args.means})
     write_json(ws.path('decisions.json'), decisions)
+    update_next(ws, load_state(ws), decisions)
     print(f'recorded decision for sprint {args.number}')
 
 
@@ -328,6 +429,19 @@ def newest_change(ws):
     return max(times, default=(0, None))
 
 
+def map_picture(ws, changed):
+    """The planning map for a page that names no picture, or nothing. An old map shows the wrong progress, so it is not taken."""
+    file = ws.path('out', 'map-small.png')
+    if not file.is_file():
+        print('warning: no picture on this page. Use --picture, or run go.py map first', file=sys.stderr)
+        return []
+    if file.stat().st_mtime < max(changed, ws.path('state.json').stat().st_mtime):
+        print('warning: no picture on this page, out/map-small.png is older than the last change. Run go.py map, then page again', file=sys.stderr)
+        return []
+    print('no --picture given: the planning map out/map-small.png is on the page')
+    return ['out/map-small.png=Planning map']
+
+
 def run_page(args):
     ws = Workspace(args.ws)
     state, decisions = load_state(ws), load_decisions(ws)
@@ -336,7 +450,7 @@ def run_page(args):
     changed, changed_file = newest_change(ws)
 
     figures = []
-    for item in args.pictures:
+    for item in args.pictures or map_picture(ws, changed):
         name, _, caption = item.partition('=')
         file = ws.path(name) if ws.path(name).is_file() else Path(name)
         if not file.is_file():
@@ -366,6 +480,8 @@ def run_page(args):
     parts = [f'<p class="over">{e(ws.airport["ident"])} &middot; {e(ws.airport["name"])} &middot; {date.today().isoformat()}</p>',
              f'<h1>{e(title)}</h1>',
              f'<p>Sprint {key}, {e(SPRINTS[args.number])}: {e(sprint_state)}. {done} of {len(SPRINTS)} sprints done.</p>']
+    if not any(x.strip() for x in args.asks):
+        print('warning: no question on this page. A checkpoint ends with one to three questions, add them with --ask', file=sys.stderr)
     if args.asks:
         parts.append(f'<section class="ask"><h2>Your decision</h2>{listing(args.asks)}</section>')
     if args.notes:
@@ -380,8 +496,11 @@ def run_page(args):
         parts.append('<h2>Decisions so far</h2>')
         for d in decisions:
             means = f'<div>Read as: {e(d["means"])}</div>' if d.get('means') else ''
+            if d.get('because'):                             # a gate that was passed, not something the person wrote
+                means = f'<div>{e(d.get("means", ""))}, because: {e(d["because"])}</div>'
+            words = f'<blockquote>{e(d["words"])}</blockquote>' if d.get('words') else ''
             parts.append(f'<div class="card"><div class="over">Sprint {e(d.get("sprint", "?"))} &middot; {e(d.get("when", ""))}</div>'
-                         f'<blockquote>{e(d.get("words", ""))}</blockquote>{means}</div>')
+                         f'{words}{means}</div>')
 
     # The policy makes the browser itself refuse scripts and anything from the net.
     page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
@@ -405,6 +524,8 @@ def has_digit_and_letter(text):
 WINDOWS_PATH = re.compile(r'(?<![A-Za-z0-9%\\])(?:'
                           r'[A-Z]:(?:\\{1,2}|/(?!/))[^\\/\s"\'<>|*?:]{2,}'
                           r'|[a-z]:(?:\\{1,2}|/(?!/))[^\\/\s"\'<>|*?:()\[\]]{2,}(?:\\{1,2}|/)[^\\/\s"\'<>|*?:]+)')
+# Random bytes hold a letter, a colon and a slash often enough. In a binary file a path counts from two printable levels on.
+BINARY_PATH = re.compile(r'(?<![A-Za-z0-9%\\])[A-Za-z]:(\\{1,2}|/)[\w .()~$@+,&-]{2,}(?:\\{1,2}|/)[\w .()~$@+,&-]{2,}')
 # Not after a word character, so that a web address with /home/ in it does not count.
 HOME_PATH = re.compile(r'(?<![\w.-])(?:/mnt/[a-z]/|/[a-z]/Users/|/home/|/Users/|/root/)[\w][\w.-]*')
 # A network share as written, or with every backslash doubled as in JSON.
@@ -492,7 +613,7 @@ def scan_file(file, words):
     for number, content in enumerate([text] if binary else text.split('\n'), 1):
         content = plain(content)
         kinds = [f'private word {mask(word)}' for word, pattern in words if pattern.search(content)]
-        if WINDOWS_PATH.search(content):
+        if (BINARY_PATH if binary else WINDOWS_PATH).search(content):
             kinds.append('Windows path')
         if HOME_PATH.search(content):
             kinds.append('home path')
@@ -578,7 +699,7 @@ def run_scan(args):
 COMMANDS = {
     'new': ('make a workspace for an airport', add_new, run_new),
     'status': ('areas, layers, sprints and counts', lambda p: None, run_status),
-    'set': ('set the step of an area or layer, or add an area', add_set, run_set),
+    'set': ('set the step of an area or layer; add, move or remove an area', add_set, run_set),
     'sprint': ('open a sprint or mark it done', add_sprint, run_sprint),
     'decide': ('record the decision of the person, in their words', add_decide, run_decide),
     'page': ('write one self-contained HTML checkpoint page', add_page, run_page),

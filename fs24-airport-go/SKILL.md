@@ -26,10 +26,12 @@ Markers: "observed" was seen once in a real project, "inferred" is reasoned, "un
 **Open with the map.** From a name or a code to a planning map takes minutes, and it needs no answers from the person. It shows them their airport at once, and it makes the
 questions easy to answer.
 
-1. Find the reference point and the runways (OurAirports), then `python tools/go.py new IDENT FOLDER --name "..." --lat .. --lon .. --up RUNWAY_HEADING`.
+1. Find the reference point, the field elevation and the runways in the two OurAirports tables (public domain):
+   [airports.csv](https://davidmegginson.github.io/ourairports-data/airports.csv) and [runways.csv](https://davidmegginson.github.io/ourairports-data/runways.csv).
+   Then `python tools/go.py new IDENT FOLDER --name "..." --lat .. --lon .. --up RUNWAY_HEADING`.
    `references/workspace.md` defines every file; read it once.
-2. `go.py bootstrap --query` prints what to download. Run `bootstrap` with the files: runway, pavement outlines and buildings from public data.
-3. Group the buildings into 5 to 12 areas, each one sitting of work, with working names: `go.py set --add-area`. Then `go.py map`, look at it, and **send the picture**.
+2. `go.py bootstrap --query --lat .. --lon .. --ident IDENT` prints what to download, also before there is a workspace. Run `bootstrap` with the files: runway, pavement outlines and buildings from public data.
+3. Group the buildings into 5 to 12 areas, each one sitting of work, with working names: `go.py set --add-area`. `bootstrap` suggests areas as commands to copy; `set --move` and `set --remove` correct them. Then `go.py map`, look at it, and **send the picture**.
 4. With the map, say in a few lines: how large the job is, what is known, what is missing, and what could stop it. The usual one is a blurry or cloudy simulator image there.
 5. Then ask **one card of questions**, all at once, or none if the person says "just go": which date it should show (default: today); prior art and who made it; photos or drawings
    they have; free or paid, public or private; areas they care about most; when the simulator may be used.
@@ -38,7 +40,8 @@ questions easy to answer.
 If the person shares an album, look at every picture. Albums mix places: say which ones show this airport and how you know, and ask about the doubtful ones.
 
 Needs Python 3.11 with numpy, Pillow, shapely and trimesh, pyproj for projected pictures, Blender 4.2 or later for renders, the MSFS 2024 SDK and the simulator for the
-loads. Everything up to the first load works without the simulator.
+loads. Sprints 0 and 1 work without the simulator. Sprint 2 takes its pictures in it, and sprint 3 builds and loads there. Drawing, planning and writing the package need
+no simulator. Only `scene` and `lamps-sheet` start Blender.
 
 ## The sprints
 
@@ -67,6 +70,7 @@ Small airfields: merge 5 and 6, skip 8 if the stock ground is good.
 3. **Check yourself**: run the tools' checks, look at every picture at full size, compare with the photographs side by side. Fix before showing.
 4. **Show**: `go.py page N` makes one page with the pictures, numbers, doubts and one to three questions. Send the pictures, do not only name them.
 5. **Decide**: write the answer in the person's own words with `go.py decide N --words "..."`. Only the person's own message counts. Without it `go.py sprint N done` refuses.
+   It also refuses to close sprint 4 or later while 3 is open, and 8 or later while 7 is open. `--because "TEXT"` goes past that and is recorded; use it only when the person wants it.
 6. **Record**: log, register, planning map, README, commit. Then start the next sprint without waiting, if the answer allows it.
 
 Between checkpoints go on without asking. Ask in between only if something costs money, cannot be undone, touches rights or the person's simulator, or if two sources
@@ -81,15 +85,16 @@ contradict each other on something large.
 | `new`, `status`, `set`, `sprint`, `decide` | the workspace, its progress and the decisions |
 | `page` | one self-contained HTML page for a checkpoint |
 | `scan` | private words, paths and addresses that must not be published |
-| `bootstrap` | runways, pavement outlines, buildings from OurAirports and OpenStreetMap files |
+| `bootstrap` | runways, pavement outlines, buildings from OurAirports and OpenStreetMap files, and a suggestion for the areas |
 | `runways` | length and true heading from surveyed ends, against the layout |
 | `offset` | shift between two sets of points, and whether it is worth anything |
 | `sheets` | grid walk sheets: base image, layout and other aerials of each sector side by side |
 | `missing` | official pavement that the layout does not have |
 | `lights-check`, `lights-sketch`, `lights-xml` | gaps, doubles and lights on pavement; spacing sketches; rows for the airport file |
-| `lamps-plan`, `lamps-sheet` | lamps mounted on walls, ceilings and poles, likely ones for dark walls; the fixture catalog |
+| `lamps-plan`, `lamps-sheet` | lamps mounted on walls, ceilings and poles, likely ones for dark walls; the fixture catalog as a picture (`lamps-sheet` starts Blender) |
 | `map` | the planning map: areas, layers and progress |
-| `scene` | day and night renders in Blender of the airport or one area |
+| `scene` | day and night renders of the airport or one area (starts Blender) |
+| `package` | the MSFS 2024 project folder, ready to build: runways, pavement, paint, lights, taxi routes, placed models. `--only runways` for sprint 3 |
 
 ## Helpers
 
@@ -114,4 +119,4 @@ Standards `msfs-scenery-standards` · sources `msfs-data-sourcing` · base image
 `msfs-ground-materials-and-patches`, `msfs-projected-mesh-decals` · airport file `msfs-airport-data-and-taxi-graph` · terrain `msfs-terraforming` · buildings
 `blender-procedural-buildings`, `msfs-model-viewer`, `msfs-weathering-and-textures`, `msfs-model-decals-and-layers` · package `msfs-model-export-and-packaging`,
 `msfs-devmode-live-build`, `msfs-compiled-package-verification` · moving parts `msfs-scripted-scenery-objects` · helpers `agent-collaboration-for-scenery` · release `msfs-release-checklist`.
-They are beside this folder in the same collection. Without them, use the SDK documentation and say so.
+They are beside this folder in the same collection; `references/local.md`, if it exists, says where they are on this computer and which Python and Blender to use. Without them, use the SDK documentation and say so.

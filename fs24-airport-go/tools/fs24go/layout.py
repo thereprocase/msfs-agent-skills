@@ -26,6 +26,7 @@ FAR = 50_000.0                      # no part of an airport is this far from its
 RUNWAY_FIELDS = ['name', 'lat1', 'lon1', 'lat2', 'lon2', 'width_m', 'displaced1_m', 'displaced2_m', 'surface', 'source']
 SOURCE_FIELDS = ['id', 'what', 'date', 'from', 'rights', 'used_for', 'file']
 OURAIRPORTS = 'https://davidmegginson.github.io/ourairports-data/runways.csv'
+OURAIRPORTS_PLACES = 'https://davidmegginson.github.io/ourairports-data/airports.csv'
 OSM_RIGHTS = 'ODbL 1.0, (c) OpenStreetMap contributors'
 # Used only for OSM lines that state no width. Everything made with them is marked as assumed.
 ASSUMED_WIDTH = {'runway': 30.0, 'taxiway': 15.0, 'taxilane': 10.0}
@@ -69,8 +70,11 @@ def read_csv(file):
     file = Path(file)
     if not file.is_file():
         raise WorkspaceError(f'{file} is missing')
-    with open(file, encoding='utf-8-sig', newline='') as f:
-        return list(csv.DictReader(f))
+    try:
+        with open(file, encoding='utf-8-sig', newline='') as f:
+            return list(csv.DictReader(f))
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise WorkspaceError(f'{file} is not a CSV file in UTF-8 ({error})') from None
 
 
 def runways(frame, rows, where='layout/runways.csv'):
@@ -107,6 +111,24 @@ def buildings(ws):
         for item in read_json(file):
             u, v = place(ws.frame, item.get('lat'), item.get('lon'), str(file))
             found.append((Path(str(item.get('file', ''))).stem, u, v, float(item.get('heading_true') or 0) + ws.frame.north_at(float(item['lat']), float(item['lon']))))
+    return found
+
+
+def footprints(ws):
+    """Outline in u, v of each entry of buildings(ws), or None where the .glb is not there or cannot be read."""
+    from .lamps import Model, footprint                      # needs trimesh, which the other commands of this file do not
+    found = []
+    for file in sorted(ws.path('buildings').glob('*/placements.json')):
+        for item in read_json(file):
+            shape = None
+            try:
+                # inside() comes before any look at the file: a path to a server must not even be tried.
+                model = ws.inside('buildings', file.parent.name, str(item.get('file') or ''))
+                if model.suffix.lower() == '.glb' and model.is_file():
+                    shape = footprint(Model(file.parent.name, item, file.parent, model), ws.frame)
+            except WorkspaceError as error:
+                print(f'{error}. It is drawn as a dot.')
+            found.append(None if shape is None or shape.is_empty else shape)
     return found
 
 
@@ -169,8 +191,8 @@ def scale_bar(draw, right, y, pixels, label, face):
 
 # ---------------------------------------------------------------------------------------------------------------- bootstrap
 
-def overpass_query(ws, radius):
-    around = f'(around:{radius:.0f},{float(ws.airport["lat"]):.6f},{float(ws.airport["lon"]):.6f})'
+def overpass_query(lat, lon, radius):
+    around = f'(around:{radius:.0f},{float(lat):.6f},{float(lon):.6f})'
     return ('[out:json][timeout:90];\n(\n'
             f'  way["aeroway"]{around};\n  relation["aeroway"~"apron|taxiway|runway|terminal|hangar"]{around};\n'
             f'  way["building"]{around};\n  relation["building"]{around};\n'
@@ -206,7 +228,7 @@ def osm_rings(element, ways):
 
 def osm_features(data, frame, assume):
     """(pavement features, building features, notes) from an Overpass JSON answer."""
-    elements = data.get('elements')
+    elements = data.get('elements') if isinstance(data, dict) else None
     if not isinstance(elements, list):
         raise WorkspaceError('this is not an Overpass JSON answer: it has no "elements"')
     ways = {'nodes': {e['id']: (e['lon'], e['lat']) for e in elements if e['type'] == 'node' and 'lat' in e},
@@ -304,11 +326,87 @@ def ourairports_rows(file, ident):
     return rows, left_out
 
 
+NEAR, TOGETHER, SMALL = 150.0, 60.0, 60.0                     # meters to pavement, meters between buildings of one area, square meters of a shed
+
+
+def plain_name(text):
+    """A name from a map that anybody can edit, safe to print inside a command: letters, digits and a few signs."""
+    return re.sub(r'\s+', ' ', re.sub(r"[^\w .,()&+-]", ' ', str(text))).strip(' -')[:60]
+
+
+def house_shapes(frame, houses):
+    """(name, Polygon in u, v), largest first."""
+    found = outlines(frame, [(f['properties'], f['geometry']['type'], f['geometry']['coordinates']) for f in houses], 'buildings')
+    return sorted(((plain_name(p.get('name') or ''), s) for p, s in found), key=lambda x: -x[1].area)
+
+
+def suggest_areas(shapes, land, most=12):
+    """[(id, name, u, v, count)]: groups of buildings near pavement, largest first. Named after their largest named building."""
+    near = [(name, s) for name, s in shapes if s.area >= SMALL and (land.is_empty or s.distance(land) <= NEAR)]
+    if not near:
+        return []
+    blobs = parts(unary_union([s.buffer(TOGETHER / 2) for _, s in near]))
+    groups = [[] for _ in blobs]
+    tree = shapely.STRtree(blobs)
+    for name, s in near:
+        groups[tree.query(s, predicate='intersects')[0]].append((name, s))
+    found, used = [], set()
+    for group in sorted(groups, key=lambda g: -sum(s.area for _, s in g))[:most]:
+        middle = unary_union([s for _, s in group]).centroid
+        name = next((name for name, _ in group if name), f'Group {len(found) + 1}')
+        ident = base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:24].strip('-') or f'group-{len(found) + 1}'
+        while ident in used:
+            ident = f'{base}-{len(used) + 1}'
+        used.add(ident)
+        found.append((ident, name, middle.x, middle.y, len(group)))
+    return found
+
+
+def report_buildings(ws, pavement, houses, most=40):
+    shapes = house_shapes(ws.frame, houses)
+    named = [(name, s.centroid) for name, s in shapes if name]
+    if named:
+        print(f'{len(named)} buildings have a name, largest first:')
+        for name, c in named[:most]:
+            print(f'  U {round(c.x):7}  V {round(c.y):7}  {name}')
+        if len(named) > most:
+            print(f'  and {len(named) - most} more in official/osm-buildings.geojson')
+    land = unary_union([s for _, s in outlines(ws.frame, [(f['properties'], f['geometry']['type'], f['geometry']['coordinates']) for f in pavement], 'pavement')])
+    areas = suggest_areas(shapes, land)
+    if areas:
+        print('Suggested areas: groups of buildings near pavement. Join, rename or leave out as you like:')
+        for ident, name, u, v, count in areas:
+            print(f'  python tools/go.py set --ws "{ws.root}" --add-area {ident} "{name}" {round(u)} {round(v)}     ({count} building{"s" if count > 1 else ""})')
+
+
+def print_query(args):
+    """Works without a workspace, so that the first look at an airport needs nothing but its place."""
+    if (args.lat is None) != (args.lon is None):
+        raise WorkspaceError('give both --lat and --lon')
+    lat, lon = args.lat, args.lon
+    if lat is None:
+        if not (Path(args.ws) / 'airport.json').is_file():
+            raise WorkspaceError('there is no workspace here. Say where the airport is: go.py bootstrap --query --lat LAT --lon LON --ident IDENT, or use --ws FOLDER')
+        ws = Workspace(args.ws)
+        lat, lon, ident = ws.airport['lat'], ws.airport['lon'], args.ident or ws.airport['ident']
+    else:
+        ident = args.ident or 'the airport'
+    if not (abs(float(lat)) <= 90 and abs(float(lon)) <= 180 and 100 <= args.radius <= 20000):
+        raise WorkspaceError('--lat must be from -90 to 90, --lon from -180 to 180, --radius from 100 to 20000 meters')
+    print('OurAirports, public domain:')
+    print(f'  place, name and elevation: {OURAIRPORTS_PLACES}   (find {ident} in the column ident)')
+    print(f'  runways: {OURAIRPORTS}   (find {ident} in the column airport_ident)')
+    print('OpenStreetMap: paste this into https://overpass-turbo.eu and export the raw data as JSON (data is ODbL):\n')
+    print(overpass_query(lat, lon, args.radius))
+
+
 def add_bootstrap(p):
     p.add_argument('--ourairports', metavar='FOLDER_OR_runways.csv', help='OurAirports runways.csv that you downloaded (public domain)')
     p.add_argument('--osm', metavar='FILE.json', help='Overpass JSON answer that you downloaded (ODbL)')
-    p.add_argument('--query', action='store_true', help='print the Overpass query and the OurAirports address, and do nothing else')
+    p.add_argument('--query', action='store_true', help='print the Overpass query and the OurAirports addresses, and do nothing else')
     p.add_argument('--radius', type=float, default=3000, help='meters around the reference point for --query (default 3000, about 9800 ft)')
+    p.add_argument('--lat', type=float, help='for --query without a workspace')
+    p.add_argument('--lon', type=float, help='for --query without a workspace')
     p.add_argument('--ident', help='identifier in OurAirports, if it differs from airport.json')
     p.add_argument('--assume-widths', action=argparse.BooleanOptionalAction, default=True,
                    help='make outlines for OSM lines without a width, marked as assumed (default: yes)')
@@ -316,18 +414,20 @@ def add_bootstrap(p):
 
 
 def run_bootstrap(args):
+    if args.query:
+        print_query(args)
+        return 0
     ws = Workspace(args.ws)
     ident = args.ident or ws.airport['ident']
-    if args.query:
-        print(f'OurAirports runways, public domain: {OURAIRPORTS}')
-        print('OpenStreetMap: paste this into https://overpass-turbo.eu and export the raw data as JSON (data is ODbL):\n')
-        print(overpass_query(ws, args.radius))
-        return 0
     if not args.ourairports and not args.osm:
         raise WorkspaceError('give --ourairports and/or --osm, or --query to see where to get the files')
+    file = Path(args.ourairports or '')
+    file = file / 'runways.csv' if file.is_dir() else file
+    # Both are looked for before anything is written, or a typing error in one leaves half a start.
+    for given, wanted in ((args.ourairports, file), (args.osm, Path(args.osm or ''))):
+        if given and not wanted.is_file():
+            raise WorkspaceError(f'{wanted} is missing. Nothing was written. go.py bootstrap --query says where to get the files')
     if args.ourairports:
-        file = Path(args.ourairports)
-        file = file / 'runways.csv' if file.is_dir() else file
         rows, left_out = ourairports_rows(file, ident)
         for note in left_out:
             print(f'left out {note}')
@@ -356,6 +456,7 @@ def run_bootstrap(args):
         for note, count in notes.items():
             if count:
                 print(f'  {note}: {count}')
+        report_buildings(ws, pavement, houses)
         print(f'These files are {OSM_RIGHTS}. Anything you publish that is derived from them must credit OSM and keep that license.')
     return 0
 
@@ -518,6 +619,22 @@ def sector_window(grid, name):
     return u0, v1 - size, u0 + size, v1
 
 
+def sector_range(grid, shapes):
+    """(rows, columns) that the layout reaches."""
+    _, bottom, right, _ = shapely.total_bounds(shapes)
+    return max(1, math.ceil((grid['top'] - bottom) / grid['size'])), max(1, math.ceil((right - grid['left']) / grid['size']))
+
+
+def asked_sectors(grid, shapes, names):
+    """The names in capitals. One outside the grid is refused, because its sheet would be empty paper that looks like a result."""
+    size, (rows, columns) = grid['size'], sector_range(grid, shapes)
+    for name in names:
+        u0, _, _, v1 = sector_window(grid, name)
+        if round((grid['top'] - v1) / size) >= rows or round((u0 - grid['left']) / size) >= columns:
+            raise WorkspaceError(f'sector {name.upper()} is outside the grid. Sectors go from A1 to {row_letters(rows - 1)}{columns}')
+    return [name.upper() for name in names]
+
+
 def sector_of(grid, u, v):
     if v > grid['top'] or u < grid['left']:
         return ''                                            # outside the grid, which starts at A1
@@ -573,10 +690,15 @@ def draw_layout(size, to_pixel, g, lights, houses, face):
         fill = BLUE if light.get('how') == 'seen' else CREAM
         d.ellipse((x - 9, y - 9, x + 9, y + 9), fill=INK)
         d.ellipse((x - 7, y - 7, x + 7, y + 7), fill=fill, outline=BLUE, width=3)
-    for name, u, v, heading, (du, dv) in houses:
+    for name, u, v, heading, (du, dv), shape in houses:
         x, y = at((u, v))
-        d.rectangle((x - 9, y - 9, x + 9, y + 9), fill=AMBER, outline=INK, width=3)
-        d.line((x, y, x + du * 26, y - dv * 26), fill=INK, width=4)
+        if shape is not None:
+            for part in parts(shape):
+                for ring in (part.exterior, *part.interiors):
+                    path(ring.coords, AMBER, 4)
+        else:
+            d.rectangle((x - 9, y - 9, x + 9, y + 9), fill=AMBER, outline=INK, width=3)
+            d.line((x, y, x + du * 26, y - dv * 26), fill=INK, width=4)
         d.text((x + 16, y), name, font=face, fill=CREAM, anchor='lm', stroke_width=4, stroke_fill=INK)
     return big.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -600,7 +722,8 @@ def run_sheets(args):
         raise WorkspaceError('--pixels must be from 200 to 3000')
     grid = walk_grid(ws, shapes, args.size, args.new_grid)
     pictures = ws.pictures()
-    base = ws.base
+    # A new workspace already names its base image, long before there is one.
+    base = ws.base if pictures else None
     unknown = [n for n in [base, *(args.picture or [])] if n and n not in pictures]
     if unknown:
         raise WorkspaceError(f'airport.json has no picture "{unknown[0]}"')
@@ -609,16 +732,14 @@ def run_sheets(args):
         print('No picture in airport.json: the sheets show the layout on plain paper.')
     tree = shapely.STRtree(shapes)
     if args.sector:
-        names = [n.upper() for n in args.sector]
+        names = asked_sectors(grid, shapes, args.sector)
     else:
         # A shape may cover several squares, so test each square against the shapes near it.
-        _, bottom, right, _ = shapely.total_bounds(shapes)
-        size = grid['size']
-        every = [f'{row_letters(r)}{c + 1}' for r in range(int(math.ceil((grid['top'] - bottom) / size)) + 1)
-                 for c in range(int(math.ceil((right - grid['left']) / size)) + 1)]
+        rows, columns = sector_range(grid, shapes)
+        every = [f'{row_letters(r)}{c + 1}' for r in range(rows) for c in range(columns)]
         names = [n for n in every if len(tree.query(box(*sector_window(grid, n)), predicate='intersects'))]
     lights = [(r, place(frame, r.get('lat'), r.get('lon'), 'layout/lights.csv')) for r in ws.rows('layout', 'lights.csv')]
-    houses = [(*h, frame.turn(math.sin(math.radians(h[3])), math.cos(math.radians(h[3])))) for h in buildings(ws)]
+    houses = [(*h, frame.turn(math.sin(math.radians(h[3])), math.cos(math.radians(h[3]))), shape) for h, shape in zip(buildings(ws), footprints(ws))]
     size = args.pixels
     big, small = font(args.font, 34), font(args.font, 20)
     label, names_face = font(args.font, 26), font(args.font, 30)
@@ -632,7 +753,7 @@ def run_sheets(args):
                 'runways': [r for r in g['runways'] if (r['shape'] or LineString([r['a'], r['b']])).intersects(view)],
                 'lines': [(p, q) for p, q in g['lines'] if LineString(q).intersects(view)]}
         overlay = draw_layout(size, to_pixel, near, [(r, p) for r, p in lights if view.contains(shapely.Point(p))],
-                              [h for h in houses if view.contains(shapely.Point(h[1], h[2]))], names_face)
+                              [h for h in houses if view.intersects(h[5] or shapely.Point(h[1], h[2]))], names_face)
 
         def photo(picture):
             if picture is None:

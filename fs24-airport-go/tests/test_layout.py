@@ -222,6 +222,102 @@ class Bootstrap(Case):
                 self.assertIn('mine', (a.root / 'layout' / 'runways.csv').read_text())
 
 
+    def test_a_wrong_file_leaves_nothing_half_done(self):
+        a = Airport(self.folder(), SOUTH)
+        (a.root / 'layout' / 'runways.csv').unlink()
+        p, q = a.at(-500, 0), a.at(500, 0)
+        write_rows(a.root / 'runways.csv', [dict(airport_ident='TEST', le_ident='09', he_ident='27', le_latitude_deg=p[0], le_longitude_deg=p[1], he_latitude_deg=q[0], he_longitude_deg=q[1])])
+        for args in (('--ourairports', a.root / 'runways.csv', '--osm', a.root / 'gone.json'), ('--ourairports', a.root / 'gone.csv'), ('--ourairports', a.root / 'layout')):
+            with self.assertRaisesRegex(WorkspaceError, 'is missing. Nothing was written'):
+                run(layout.COMMANDS, 'bootstrap', a, *args)
+        self.assertEqual(list((a.root / 'layout').glob('*.csv')), [])
+        (a.root / 'bad.csv').write_bytes(b'\xff\xfea,b\x80')
+        with self.assertRaisesRegex(WorkspaceError, 'not a CSV'):
+            run(layout.COMMANDS, 'bootstrap', a, '--ourairports', a.root / 'bad.csv')
+        (a.root / 'list.json').write_text('[1]')
+        with self.assertRaisesRegex(WorkspaceError, 'Overpass'):
+            run(layout.COMMANDS, 'bootstrap', a, '--osm', a.root / 'list.json')
+
+    def test_query_needs_no_workspace(self):
+        empty = self.folder()
+        for where in PLACES:
+            code, text = run(layout.COMMANDS, 'bootstrap', empty, '--query', '--lat', where[0], '--lon', where[1], '--ident', 'XXXX')
+            self.assertEqual(code, 0)
+            for part in ('data/airports.csv', 'data/runways.csv', 'XXXX', f'(around:3000,{where[0]:.6f},{where[1]:.6f})'):
+                self.assertIn(part, text)
+        for args, message in (((), '--lat LAT --lon LON'), (('--lat', '5'), 'both'), (('--lat', 'nan', '--lon', '5'), 'from -90'), (('--lat', '95', '--lon', '5'), 'from -90')):
+            with self.assertRaisesRegex(WorkspaceError, message):
+                run(layout.COMMANDS, 'bootstrap', empty, '--query', *args)
+        self.assertIn('TEST', run(layout.COMMANDS, 'bootstrap', Airport(self.folder(), SOUTH), '--query')[1])
+
+    def test_suggests_areas(self):
+        a = Airport(self.folder(), SOUTH)
+
+        def way(i, tags, e, n, size=30):
+            ring = ((e, n), (e + size, n), (e + size, n + size), (e, n + size), (e, n))
+            return {'type': 'way', 'id': i, 'tags': tags, 'geometry': [dict(zip(('lat', 'lon'), a.at(*p))) for p in ring]}
+        write_json(a.root / 'osm.json', {'elements': [
+            way(1, {'aeroway': 'apron'}, 0, 0, 100), way(2, {'building': 'yes', 'name': 'Main "$(rm)`; Hall'}, 120, 0), way(3, {'building': 'yes'}, 160, 0),
+            way(4, {'building': 'yes'}, 0, 220), way(5, {'building': 'yes', 'name': 'Far farm'}, 1500, 0), way(6, {'building': 'yes'}, -60, 0, 5)]})
+        _, text = run(layout.COMMANDS, 'bootstrap', a, '--osm', a.root / 'osm.json')
+        self.assertIn('2 buildings have a name', text)
+        self.assertRegex(text, r'U +135  V +15  Main')
+        commands = [x for x in text.splitlines() if '--add-area' in x]
+        self.assertEqual(len(commands), 2, text)
+        self.assertRegex(commands[0], r'--add-area main-rm-hall "Main \(rm\) Hall" 155 15 +\(2 buildings\)')
+        self.assertRegex(commands[1], r'--add-area group-2 "Group 2" 15 235 +\(1 building\)')
+
+
+class Houses(Case):
+    def sheet(self, a, *args):
+        run(layout.COMMANDS, 'sheets', a, *args)
+        return Image.open(next((a.root / 'out' / 'walk').glob('*.jpg'))).convert('RGB')
+
+    def test_footprint_with_a_model_and_dot_without(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_lamps import hangar                        # 40 m wide, 30 m deep
+        for turned in (0, 90):
+            a = Airport(self.folder(), SOUTH)
+            lat, lon = a.at(0, 200)
+            entry = dict(file='big.glb', lat=lat, lon=lon, heading_true=turned)
+            write_json(a.root / 'buildings' / 'g' / 'placements.json', [entry, dict(entry, file='none.glb'), dict(entry, file='//server/share/x.glb')])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(layout.footprints(Workspace(a.root)), [None] * 3)
+            hangar().export(a.root / 'buildings' / 'g' / 'big.glb')
+            with contextlib.redirect_stdout(io.StringIO()):
+                shape, *others = layout.footprints(Workspace(a.root))
+            self.assertEqual(others, [None, None])
+            left, bottom, right, top = shape.bounds
+            size = (right - left, top - bottom)
+            self.assertAlmostEqual(size[turned // 90], 40.1, delta=.15)
+            self.assertAlmostEqual(size[1 - turned // 90], 30.1, delta=.15)
+            self.assertAlmostEqual((bottom + top) / 2, 200, delta=.2)
+            self.sheet(a)
+
+    def test_broken_model_is_a_dot(self):
+        a = Airport(self.folder(), SOUTH)
+        lat, lon = a.at(0, 200)
+        write_json(a.root / 'buildings' / 'g' / 'placements.json', [dict(file='bad.glb', lat=lat, lon=lon)])
+        (a.root / 'buildings' / 'g' / 'bad.glb').write_bytes(b'glTF no')
+        _, text = run(layout.COMMANDS, 'sheets', a)
+        self.assertIn('drawn as a dot', text)
+
+    def test_new_workspace_without_its_base_image(self):
+        a = Airport(self.folder(), SOUTH)
+        airport = json.loads((a.root / 'airport.json').read_text())
+        write_json(a.root / 'airport.json', dict(airport, base='sim', pictures={}))
+        self.assertIn('plain paper', run(layout.COMMANDS, 'sheets', a)[1])
+
+    def test_sector_outside_the_grid(self):
+        a = Airport(self.folder(), SOUTH)
+        for name in ('A9', 'C1', 'ZZ99'):
+            with self.assertRaisesRegex(WorkspaceError, f'{name} is outside the grid. Sectors go from A1 to B4'):
+                run(layout.COMMANDS, 'sheets', a, '--sector', name)
+        self.assertFalse((a.root / 'out').exists())
+        code, text = run(layout.COMMANDS, 'sheets', a, '--sector', 'b4')
+        self.assertIn('B4', text)
+
+
 class Missing(Case):
     def test_finds_the_apron_and_ignores_a_sliver(self):
         for where in PLACES:

@@ -36,9 +36,29 @@ Goal: the simulator's own ground picture, outside the simulator, with coordinate
 
 Goal: prove the chain with the smallest possible package: runways on the surveyed ends, one test box with a different color on each side.
 
-- Build, load, look, take it out again. Write down build time, the log, the start position.
-- Answers you need now: which way models face, whether heights fit, whether the stock airport is removed, whether stock buildings come through, whether your lights and materials show.
-- Show: pictures from the simulator. Gate: seen by someone, with the date. Nothing big is built before this.
+1. Put the field elevation into `airport.json`, in meters above mean sea level: `"elevation_m": 102.1`. Check `layout/runways.csv` with `go.py runways`.
+2. `go.py package --only runways --test-box` writes the project folder `project/` with the package `fs24-IDENT` (in small letters). Read every line that it prints. It never writes over a folder that it did not make.
+3. Move any other scenery of this airport out of the Community folders, with the person's permission and the simulator closed. Do not delete it.
+4. Build, one of two ways. Write down how long it took.
+   - **In the simulator**: load a flight at the airport, turn on Developer Mode, File > Open project, choose `project/fs24-IDENT.xml`, then Build All in the Project Editor. Run it a
+     second time if the first one reports errors. The package is mounted after the build. See `msfs-devmode-live-build`.
+   - **With the package tool**: close the simulator first. `"C:\MSFS 2024 SDK\Tools\bin\fspackagetool.exe" "...\project\fs24-IDENT.xml" -nopause`. The tool starts a simulator of its own, with any
+     argument, so never run it beside an open one or only to see its help. Then copy `project/Packages/fs24-IDENT` into the Community2024 folder and start the simulator. The Virtual File
+     System window in the Tools menu of Developer Mode opens that folder.
+5. Check the build before you look: `project/_PackageInt/_RPTErrors.xml` lists no errors, and `project/Packages/fs24-IDENT` has a new `.bgl` file. An empty report alone is no proof.
+6. Look, and take a picture of each. Every answer goes into `decisions.json` or `NEXT.md` with the date:
+   - Is the stock airport gone: runways, taxiways, signs? Which stock buildings are left?
+   - Do the painted runway edges lie on the printed ones, at both ends? Is the right number at each end?
+   - Does the runway lie on the ground, without a step or a gap at the ends? Does the height in the simulator fit the published one?
+   - Start at each end of the runway. Does the aircraft stand on the pavement and look down the runway?
+   - The test box: blue is meant to face true north and red east. If yellow faces north, set `"model_turn": 0` in `airport.json`. If red faces west while blue faces north, models are mirrored: stop and find out why.
+7. Take it out again: close the simulator, then move `fs24-IDENT` out of the Community2024 folder. After a build in the Project Editor there is nothing to move: close the project and restart the
+   simulator, because a built package stays mounted until then. Put the old scenery back if the person wants it.
+
+- Edit the workspace, not the files in `project/`. Do not save from the Scenery Editor: it rewrites the airport file. `package` notices a changed file and stops; `--force` writes over it.
+- Later loads use the same folder: `go.py package` without options writes pavement, paint, lights, taxi routes and models as far as the workspace has them, and says what it left out.
+- Not proven yet: this command's files fit the SDK schema, but nobody has built them in the simulator. Heights, headings, surfaces by name and `model_turn` are what this sprint is for.
+- Show: pictures from the simulator. Gate: seen by someone, with the date. Nothing big is built before this; `go.py sprint` and `go.py set` hold you to it.
 
 ## 4. Ground walk
 

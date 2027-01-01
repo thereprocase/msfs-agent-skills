@@ -55,6 +55,12 @@ class Base(unittest.TestCase):
     def run_ws(self, command, *args):
         return go(command, '--ws', self.ws, *args)
 
+    def close(self, *numbers):
+        """Mark sprints as done without the checks, as the start of a test."""
+        state = self.read('state.json')
+        state['sprints'].update({str(n): 'done' for n in numbers})
+        write_json(self.ws / 'state.json', state)
+
     def read(self, name):
         return json.loads((self.ws / name).read_text(encoding='utf-8'))
 
@@ -100,13 +106,14 @@ class Progress(Base):
         self.make()
 
     def test_set_and_status(self):
+        self.close(3)
         self.run_ws('set', '--add-area', 'terminal', 'Terminal', '-120', '40')
-        self.run_ws('set', 'pavement', '2')
+        self.assertIn('layer pavement: 2', self.run_ws('set', 'pavement', '2')[1])
         self.run_ws('set', 'terminal.buildings', '3')
         state = self.read('state.json')
         self.assertEqual(state['areas'][0], {'id': 'terminal', 'name': 'Terminal', 'u': -120.0, 'v': 40.0, 'layers': {'buildings': 3}})
         self.assertEqual(next(x for x in state['layers'] if x['id'] == 'pavement')['step'], 2)
-        self.run_ws('set', 'terminal', '1')
+        self.assertIn('area terminal, all 14 layers: 1 information', self.run_ws('set', 'terminal', '1')[1])
         self.assertEqual(set(self.read('state.json')['areas'][0]['layers'].values()), {1})
         write_json(self.ws / 'buildings' / 'g' / 'placements.json', [{}, {}])
         (self.ws / 'layout' / 'lights.csv').write_text('row,order\na,1\n')
@@ -143,6 +150,88 @@ class Progress(Base):
         _, out, _ = self.run_ws('status')
         self.assertIn('Next open sprint: 1, Sources and frame', out)
         self.assertIn('go ahead', out)
+
+    def test_areas_come_move_and_go(self):
+        from fs24go.core import Workspace
+        frame = Workspace(self.ws).frame
+        lat, lon = frame.latlon_uv(200, -300)
+        self.run_ws('set', '--add-area', 'cargo', 'Cargo ramp', '--at', f'{lat},{lon}')
+        area = self.read('state.json')['areas'][0]
+        self.assertEqual((area['u'], area['v']), (200, -300))
+        self.run_ws('set', 'cargo.buildings', '2')
+        _, out, _ = self.run_ws('set', '--move', 'cargo', '-50', '-60.5')
+        self.assertIn('from U 200.0, V -300.0 to U -50, V -60.5', out)
+        self.run_ws('set', '--move', 'cargo', '--at', f'{lat},{lon}')
+        area = self.read('state.json')['areas'][0]
+        self.assertEqual((area['u'], area['v'], area['layers']), (200, -300, {'buildings': 2}))
+        before = (self.ws / 'state.json').read_bytes()
+        for args, message in ((('--move', 'gone', '1', '2'), 'Areas: cargo'), (('--move', 'cargo'), 'place once'), (('--move', 'cargo', '1'), 'usage'),
+                              (('--move', 'cargo', '1', '2', '--at', '50,-8.5'), 'place once'), (('--add-area', 'a', 'A', '--at', '-8.5,50'), 'swapped'),
+                              (('--add-area', 'a', 'A', '--at', '50'), 'LAT,LON'), (('--add-area', 'a', 'A'), 'place once'), (('--add-area', 'a', 'Two', 'words', '1', '2'), 'quotes'),
+                              (('--add-area', 'a', 'A', 'nan', '2'), 'finite'), (('--remove', 'gone'), 'no area'), (('--remove', 'cargo', '--move', 'cargo', '1', '2'), 'only one'),
+                              (('--remove', 'cargo', '--at', '50,-8.5'), 'does not go'), (('pavement', '1', '--at', '50,-8.5'), 'usage')):
+            with self.assertRaisesRegex(WorkspaceError, message, msg=args):
+                self.run_ws('set', *args)
+        self.assertEqual((self.ws / 'state.json').read_bytes(), before)
+        _, out, _ = self.run_ws('set', '--remove', 'cargo')
+        self.assertIn('"Cargo ramp", U 200.0, V -300.0, steps: buildings 2', out)
+        self.assertEqual(self.read('state.json')['areas'], [])
+
+    def test_gates(self):
+        self.run_ws('set', '--add-area', 'east', 'East', '0', '0')
+        self.close(0)
+        for n in (4, 9):
+            self.run_ws('decide', n, '--words', 'fine')
+        before = (self.ws / 'state.json').read_bytes(), (self.ws / 'decisions.json').read_bytes()
+        for args in (('set', 'pavement', '3'), ('set', 'east', '4'), ('set', 'east.buildings', '3'), ('sprint', 4, 'done'), ('sprint', 9, 'done')):
+            with self.assertRaisesRegex(WorkspaceError, 'refused.*--because'):
+                self.run_ws(*args)
+            with self.assertRaisesRegex(WorkspaceError, 'empty'):
+                self.run_ws(*args, '--because', ' ')
+        with self.assertRaisesRegex(WorkspaceError, 'unknown'):
+            self.run_ws('set', 'nothing', '3', '--because', 'x')
+        self.assertEqual(((self.ws / 'state.json').read_bytes(), (self.ws / 'decisions.json').read_bytes()), before)
+        self.run_ws('sprint', 4, 'open')
+        self.run_ws('set', 'pavement', '2')
+        self.close(3)
+        self.run_ws('sprint', 4, 'done')
+        self.run_ws('set', 'pavement', '3')
+        with self.assertRaisesRegex(WorkspaceError, r'sprint 7 \(Full load\) is still open'):
+            self.run_ws('sprint', 9, 'done')
+
+    def test_a_passed_gate_is_recorded_and_is_no_decision(self):
+        self.close(0)
+        self.run_ws('decide', 8, '--words', 'fine')
+        self.run_ws('set', 'pavement', '3', '--because', 'the simulator is broken')
+        found = self.read('decisions.json')[-1]
+        self.assertEqual((found['sprint'], found['words'], found['because']), (3, '', 'the simulator is broken'))
+        self.assertIn('pavement', found['means'])
+        with self.assertRaisesRegex(WorkspaceError, 'no decision'):
+            self.run_ws('sprint', 3, 'done')
+        self.run_ws('sprint', 8, 'done', '--because', 'terrain only')
+        self.assertEqual([d['sprint'] for d in self.read('decisions.json')[-2:]], [7, 3])
+        self.assertIn('because: terrain only', self.run_ws('status')[1])
+        self.run_ws('page', 8, '--ask', 'ok?')
+        page = (self.ws / 'out/checkpoint-8.html').read_text(encoding='utf-8')
+        self.assertIn('because: terrain only', page)
+        self.assertEqual(page.count('<blockquote>'), 1)
+        with self.assertRaisesRegex(WorkspaceError, 'no decision'):
+            self.run_ws('sprint', 5, 'done', '--because', 'hurry')
+
+    def test_title_of_next(self):
+        file = self.ws / 'NEXT.md'
+        rest = file.read_text(encoding='utf-8').split('\n', 1)[1]
+        self.run_ws('decide', 0, '--words', 'go')
+        self.assertEqual(file.read_text(encoding='utf-8'), '# Next: sprint 0, Charter, decided but not closed\n' + rest)
+        self.run_ws('sprint', 0, 'done')
+        self.assertEqual(file.read_text(encoding='utf-8'), '# Next: sprint 1, Sources and frame\n' + rest)
+        for own in ('# Next: sprint 1, charts of the north side\nx\n', 'Plan\n', ''):
+            file.write_text(own, encoding='utf-8')
+            self.run_ws('decide', 1, '--words', 'go')
+            self.assertEqual(file.read_text(encoding='utf-8'), own)
+        file.unlink()
+        self.run_ws('sprint', 1, 'done')
+        self.assertFalse(file.exists())
 
     def test_broken_state_is_explained(self):
         write_json(self.ws / 'state.json', {'areas': {}})
@@ -190,8 +279,30 @@ class Page(Base):
         os.utime(picture)
         later = picture.stat().st_mtime + 60
         os.utime(picture, (later, later))
-        _, _, err = self.run_ws('page', '2', '--picture', str(picture))
+        _, _, err = self.run_ws('page', '2', '--picture', str(picture), '--ask', 'good?')
         self.assertEqual(err, '')
+        self.assertIn('no question', self.run_ws('page', '2', '--picture', str(picture), '--ask', ' ')[2])
+
+    def test_takes_the_map_when_no_picture_is_named(self):
+        from PIL import Image
+        _, _, err = self.run_ws('page', '2', '--ask', 'good?')
+        self.assertIn('no picture', err)
+        file = self.ws / 'out' / 'map-small.png'
+        Image.new('RGB', (20, 20)).save(file)
+        now = file.stat().st_mtime
+        os.utime(file, (now + 60, now + 60))
+        _, out, err = self.run_ws('page', '2', '--ask', 'good?')
+        self.assertEqual(err, '')
+        self.assertIn('Planning map', self.html())
+        self.assertIn('map-small.png', out)
+        for name in ('state.json', 'layout/lines.geojson'):
+            with self.subTest(newer=name):
+                os.utime(file, (now + 60, now + 60))
+                (self.ws / name).touch()
+                os.utime(self.ws / name, (now + 120, now + 120))
+                self.assertIn('older', self.run_ws('page', '2', '--ask', 'good?')[2])
+                self.assertNotIn('data:image', self.html())
+                os.utime(self.ws / name, (now, now))
 
     def test_refusals(self):
         (self.ws / 'out' / 'no.png').write_text('not a picture')
@@ -246,6 +357,17 @@ class Scan(Base):
         self.assertEqual(code, 1)
         self.assertIn('in the file name', out)
         self.assertNotIn('uillfeather', out)
+
+    def test_drive_letters_in_binary_files(self):
+        noise = b'\xff\xd8\xff\xe0\0\0'
+        for name, data in (('a.jpg', b'K:\\ab\0'), ('b.jpg', b'k:/x\x01\x02/\x03'), ('c.jpg', b'Q:\\ab\x07cd\\\xfe\xfe'), ('d.jpg', b'see http://a.test/bc/de')):
+            (self.ws / name).write_bytes(noise + data + noise)
+        code, out, _ = self.run_ws('scan')
+        self.assertEqual(code, 0, out)
+        for i, text in enumerate((WIN, WIN.replace(B, '/'), 'D:' + B + 'My Work' + B + 'J\u00fcrgen' + B + 'x')):
+            (self.ws / f'real-{i}.jpg').write_bytes(noise + text.encode() + noise)
+        code, out, _ = self.run_ws('scan')
+        self.assertEqual(out.count('Windows path'), 3, out)
 
     def test_private_folders_only_with_all(self):
         for folder in ('local', 'references', 'out'):

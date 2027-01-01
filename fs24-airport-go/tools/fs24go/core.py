@@ -129,7 +129,9 @@ class Workspace:
         self.root = Path(folder).resolve()
         file = self.root / 'airport.json'
         if not file.is_file():
-            raise WorkspaceError(f'{self.root} has no airport.json. Make a workspace first: go.py new IDENT FOLDER --lat .. --lon ..')
+            raise WorkspaceError(f'{self.root} has no airport.json. Use --ws FOLDER if the workspace is somewhere else, or make one first:\n'
+                                 '  python tools/go.py new IDENT FOLDER --name "AIRPORT NAME" --lat LAT --lon LON --up RUNWAY_HEADING\n'
+                                 'LAT and LON: the reference point in degrees. RUNWAY_HEADING: the true heading that points up in drawings')
         self.airport = read_json(file)
         if not isinstance(self.airport, dict):
             raise WorkspaceError(f'{file} must hold one object in braces')

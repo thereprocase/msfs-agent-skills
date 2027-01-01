@@ -6,6 +6,7 @@ follow it. Read more than one when the work spans them.
 
 | When the work is | Read |
 |---|---|
+| Making a whole airport, or asked what to do next in one | `fs24-airport-go/SKILL.md` |
 | Planning, accepting or reviewing any scenery zone | `msfs-scenery-standards/SKILL.md` |
 | Building and inspecting scenery in a running simulator, or recovering from a hang | `msfs-devmode-live-build/SKILL.md` |
 | Ground materials, aprons, patches over the aerial image | `msfs-ground-materials-and-patches/SKILL.md` |

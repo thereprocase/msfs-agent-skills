@@ -66,7 +66,7 @@ class Files(unittest.TestCase):
         self.folder.cleanup()
 
     def test_missing_workspace_says_what_to_do(self):
-        with self.assertRaisesRegex(WorkspaceError, 'go.py new'):
+        with self.assertRaisesRegex(WorkspaceError, 'go.py new IDENT FOLDER --name .* --lat .* --lon .* --up '):
             Workspace(self.root)
 
     def test_picture_across_180_degrees(self):

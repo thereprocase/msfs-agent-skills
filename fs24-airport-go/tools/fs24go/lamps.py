@@ -200,6 +200,15 @@ def load_models(ws):
     return models
 
 
+def footprint(model, frame):
+    """Outline of a placed building seen from above, in u, v of the drawing frame."""
+    flat = model.tri[:, :, :2]
+    a, b = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+    seen = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > .002     # walls are lines from above
+    shape = shapely.union_all(shapely.polygons(flat[seen]), grid_size=.01)
+    return shapely.transform(shape, lambda points: np.array([frame.uv(*model.frame.latlon(e, n)) for e, n in points]))
+
+
 # ---------------------------------------------------------------- walls
 
 def compass(out):
@@ -332,6 +341,10 @@ def number(row, key, low=-1e9, high=1e9):
     return value
 
 
+def add_note(lamp, text):
+    lamp['note'] = '; '.join(x for x in (lamp.get('note'), text) if x)
+
+
 def solid_angle(cone):
     return 2 * math.pi * (1 - math.cos(math.radians(min(cone, 360)) / 2))
 
@@ -406,12 +419,17 @@ def light_of(row, key, catalog):
 
 # ---------------------------------------------------------------- mounting the known lamps
 
+def building_name(row):
+    return re.sub(r'\.glb$', '', (row.get('building') or '').strip(), flags=re.I)
+
+
 class Plan:
     """Collects lamps on models and on poles, and everything that has to be told about them."""
 
     def __init__(self, models, catalog, frame):
         self.models, self.catalog, self.frame = models, catalog, frame
         self.attached, self.heads, self.left, self.notes = [], [], [], Counter()
+        self.swaps = []                                      # sentences about rows that did not get what they name
         self.taken = defaultdict(list)                       # model uid -> places that have a lamp
 
     def attach(self, model, lamp, mount, at, **more):
@@ -434,17 +452,36 @@ class Plan:
                 height = mounting(self.catalog[key])
                 self.notes['height from the catalog'] += 1
             lamp = dict(id=name, **light_of(row, key, self.catalog))
+            swaps = []
+            asked = (row.get('fixture') or '').strip()
+            if asked and asked.upper() not in self.catalog:
+                swaps.append(f'{asked} is not in the catalog, used {key}')
             heading = number(row, 'heading', -360, 720)
             lamp['heading'] = None if heading is None else heading % 360
+            count = len(self.attached)
             MOUNT[kind](self, row, lamp, lat, lon, height)
+            if len(self.attached) > count:                   # attach() keeps a copy, so the note goes there
+                lamp = self.attached[-1]
+                swaps += self.other_building(row, lamp['model'])
+            for text in swaps:
+                add_note(lamp, text)
+                self.swaps.append(f'{name}: {text}')
         except LeftOut as reason:
             self.left.append(dict(id=name, group=row.get('group', ''), building=row.get('building', ''), kind=row.get('kind', ''), reason=str(reason)))
+
+    def other_building(self, row, used):
+        """What to say when the lamp is not on the building that its row names."""
+        asked, used = building_name(row), used.split('/', 1)[1]
+        if not asked or asked == used:
+            return []
+        there = any(m.key.split('/', 1)[1] == asked for m in self.models)
+        return [f'building {asked} has no place for it, used {used}' if there else f'no building {asked}, used {used}']
 
     def choices(self, row, lat, lon, margin):
         """Models near a place, in two rounds: the building the row names, then the others."""
         near = [(m, m.at(lat, lon)) for m in self.models]
         near = [(m, q) for m, q in near if m.near(q, margin)]
-        name = re.sub(r'\.glb$', '', (row.get('building') or '').strip(), flags=re.I)
+        name = building_name(row)
         named = [(m, q) for m, q in near if name and m.key.split('/', 1)[1] == name]
         return [x for x in (named, [p for p in near if p not in named] if named else near) if x]
 
@@ -759,6 +796,8 @@ def _report(plan, poles, likely, rows):
     lowered = max((a.get('lowered', 0) for a in plan.attached), default=0)
     for note, count in sorted(plan.notes.items()):
         print(f'{note}: {count}' + (f' (largest {lowered:.1f} m)' if note.startswith('lowered') else ''))
+    for sentence in plan.swaps:
+        print(sentence)
     print(f'likely lamps (assumed): {likely["door"]} at doors, {likely["row"]} in rows, {likely["wall"]} on dark walls')
     print('fixtures:', ', '.join(f'{k} {n}' for k, n in sorted(Counter(x['fixture'] for x in lamps).items())) or 'none')
     double = [k for k, n in Counter((r.get('id') or '').strip() for r in rows).items() if k and n > 1]

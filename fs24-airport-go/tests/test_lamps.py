@@ -221,6 +221,26 @@ class NothingLost(Airport):
         self.assertEqual(a['model'], 'hangars/big')
         self.assertGreater(a['at'][2], 2)
         self.assertIn('height from the catalog: 1', self.told)
+        self.assertIn('a: no building renamed, used big', self.told)
+        self.assertEqual(a['note'], 'no building renamed, used big')
+
+    def test_every_swap_is_told(self):
+        place = self.spot('big', -16, -15)
+        found = self.plan(dict(id='L1', building='big.glb', kind='wall', fixture='w02', height_m=3, **place), dict(id='L2', building='big', kind='wall', fixture='W99', height_m=5, **place),
+                          dict(id='L3', building='hall', kind='wall', fixture='gooseneck', height_m=7, **place), dict(id='L4', kind='pole', fixture='P99', height_m=8, **self.spot('big', 0, -50)),
+                          dict(id='L5', building='big', kind='wall', fixture='W99', height_m=3, **self.spot('big', 0, -60)))
+        lamps_by = {x['id']: x for x in [*found['attached'], *(h for p in found['poles'] for h in p['heads'])]}
+        self.assertNotIn('note', lamps_by['L1'])
+        self.assertEqual(lamps_by['L2']['note'], f'W99 is not in the catalog, used {lamps_by["L2"]["fixture"]}')
+        self.assertEqual(lamps_by['L3']['note'], 'gooseneck is not in the catalog, used W16; building hall has no place for it, used big')
+        self.assertIn('P99', lamps_by['L4']['note'])
+        for name in ('L2', 'L4'):
+            self.assertIn(f'{name}: {lamps_by[name]["note"]}', self.told)
+        self.assertEqual(self.told.count('is not in the catalog'), 3)           # L1 is there, L5 was left out with its own reason
+
+    def test_note_of_the_tool_stays(self):
+        a = self.plan(dict(id='c', building='hall', kind='ceiling', fixture='X1', height_m=3, **self.spot('big', 0, -16)))['attached'][0]
+        self.assertTrue(a['note'].startswith('no canopy in the model; X1 is not in the catalog'), a['note'])
 
 
 class LikelyLamps(Airport):
