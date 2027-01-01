@@ -10,6 +10,7 @@ NEXT.md               plan of the current sprint
 WALK.md               log of the ground walk: change, reason, evidence
 sources.csv           register: id,what,date,from,rights,used_for,file
 layout/               the ground: runways.csv, pavement.geojson, lines.geojson, lights.csv
+layout/walk-grid.json keeps the names of the squares the same from one day to the next
 official/             outlines of others for comparison, same GeoJSON form
 buildings/GROUP/      placements.json and one .glb for each building
 lamps/                lamps.csv, catalog.csv, plan.json
@@ -36,6 +37,9 @@ references/           pictures and documents, never published (git-ignored)
 - `up`: true heading that points up in drawings. Usually a runway heading, so that the long runway stands upright. Default 0.
 - `pictures`: each needs a world file beside it, or `"world": [6 numbers]` in world file order. `shift_e` and `shift_n` are the meters to ADD to a place read from the
   picture to reach the survey. `base` names the simulator's image.
+- **The layout lives on the base picture, without a shift.** The simulator prints that picture at its own coordinates, and your pavement has to cover it. The tools line the other pictures up
+  with it by the difference of the shifts. Only runway ends come from the survey; an offset under 1 m hides under the runway's own edge.
+- `light_presets` (optional): which LightPreset each color or kind uses, for example `{"blue": "MY_BLUE", "guard light": "MY_GUARD"}`.
 - `private_words`: names and words that `scan` must find. Better in `local/private.txt`, one on each line.
 
 ## state.json

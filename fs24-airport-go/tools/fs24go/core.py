@@ -129,8 +129,18 @@ class Workspace:
             return list(csv.DictReader(f))
 
     def pictures(self):
-        """Pictures with coordinates named in airport.json: {name: Picture}."""
-        return {name: Picture(self.path(spec['file']), spec) for name, spec in self.airport.get('pictures', {}).items()}
+        """Pictures with coordinates named in airport.json: {name: Picture}, lined up with the ground of the layout.
+
+        The layout lives on the base picture, because the simulator prints that picture at its own coordinates and the layout has to cover it. In airport.json
+        each shift leads to the survey. Here the base picture's shift is taken off all of them: the base gets none, the others get the way to the base.
+        """
+        specs = self.airport.get('pictures', {})
+        base = specs.get(self.airport.get('base'), {})
+        found = {}
+        for name, spec in specs.items():
+            own = {k: float(spec.get(k, 0)) - float(base.get(k, 0)) for k in ('shift_e', 'shift_n')}
+            found[name] = Picture(self.path(spec['file']), {**spec, **own})
+        return found
 
 
 def read_json(file):
@@ -174,7 +184,7 @@ class Picture:
     """A picture with a world file (.jgw, .pgw, .tfw, .wld beside it) or six numbers under "world" in its spec.
 
     spec: crs ("EPSG:4326" when absent; a projected one needs pyproj), shift_e and shift_n: meters to ADD to a place read from this picture to reach
-    the truth you trust (the survey), and "date", "source", "rights" for the register.
+    the ground you draw on (see Workspace.pictures), and "date", "source", "rights" for the register.
     """
 
     def __init__(self, file, spec=None):
@@ -218,12 +228,12 @@ class Picture:
         det = a * e - b * d
         return (e * (x - c) - b * (y - f)) / det, (a * (y - f) - d * (x - c)) / det
 
-    def view(self, frame, u, v, wide, size, truth=True):
-        """Cut a turned window: center u, v and width in meters, size in pixels. With truth, the shift is applied so that surveyed places fit."""
+    def view(self, frame, u, v, wide, size):
+        """Cut a turned window: center u, v and width in meters, size in pixels. The shift is applied."""
         from PIL import Image
         w, h = size
         high = wide * h / w
-        de, dn = (float(self.spec.get('shift_e', 0)), float(self.spec.get('shift_n', 0))) if truth else (0., 0.)
+        de, dn = float(self.spec.get('shift_e', 0)), float(self.spec.get('shift_n', 0))
 
         def at(du, dv):
             e, n = frame.unturn(u + du, v + dv)

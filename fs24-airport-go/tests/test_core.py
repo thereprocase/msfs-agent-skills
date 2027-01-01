@@ -111,6 +111,18 @@ class Files(unittest.TestCase):
         shifted = Picture(self.root / 'a.png', {'shift_e': 20}).view(frame, 70, 0, 10, (100, 100))
         self.assertLess(shifted.getpixel((52, 48))[1], 60)               # read at 50, trusted at 70
 
+    def test_layout_lives_on_the_base_picture(self):
+        from PIL import Image
+        for name in ('sim', 'state'):
+            Image.new('RGB', (4, 4)).save(self.root / f'{name}.png')
+        world = [1, 0, 0, -1, 0, 0]
+        write_json(self.root / 'airport.json', dict(ident='XXXX', name='Test', lat=50, lon=8, base='sim', pictures=dict(
+            sim=dict(file='sim.png', world=world, shift_e=.65, shift_n=-.93), state=dict(file='state.png', world=world, shift_e=.15, shift_n=.07))))
+        found = Workspace(self.root).pictures()
+        self.assertEqual((found['sim'].spec['shift_e'], found['sim'].spec['shift_n']), (0, 0))
+        self.assertAlmostEqual(found['state'].spec['shift_e'], -.5)
+        self.assertAlmostEqual(found['state'].spec['shift_n'], 1.0)
+
     def test_workspace_reads(self):
         write_json(self.root / 'airport.json', dict(ident='XXXX', name='Test', lat=50, lon=8))
         ws = Workspace(self.root)
