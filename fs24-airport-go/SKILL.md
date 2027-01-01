@@ -87,6 +87,7 @@ contradict each other on something large.
 | `scan` | private words, paths and addresses that must not be published |
 | `bootstrap` | runways, pavement outlines, buildings from OurAirports and OpenStreetMap files, and a suggestion for the areas |
 | `runways` | length and true heading from surveyed ends, against the layout |
+| `runway-profile` | heights along each runway from lidar ground. Without them the simulator flattens the land around the runway |
 | `offset` | shift between two sets of points, and whether it is worth anything |
 | `sheets` | grid walk sheets: base image, layout and other aerials of each sector side by side |
 | `missing` | official pavement that the layout does not have |

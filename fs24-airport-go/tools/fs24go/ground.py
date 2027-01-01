@@ -131,7 +131,16 @@ class Terrain:
         if grid.ndim != 2 or min(grid.shape) < 2 or not np.isfinite(grid).any() or not 0 < self.step < 1e6 or not np.isfinite((self.u0, self.v0)).all():
             raise WorkspaceError(f'terrain {file}: not a grid of heights')
         self.middle = float(np.nanmedian(grid[np.isfinite(grid)]))
-        self.grid = np.where(np.isfinite(grid), grid, self.middle)
+        self.grid, self.known = np.where(np.isfinite(grid), grid, self.middle), np.isfinite(grid)
+
+    def sea_level(self, u, v):
+        """Heights as they are in the file, NaN beyond the grid and where one of the four cells around has none."""
+        rows, cols = self.grid.shape
+        x, y = (np.asarray(u, float) - self.u0) / self.step, (np.asarray(v, float) - self.v0) / self.step
+        inside = (x >= 0) & (x <= cols - 1) & (y >= 0) & (y <= rows - 1)
+        j, i = np.clip(x, 0, cols - 1.000001).astype(int), np.clip(y, 0, rows - 1.000001).astype(int)
+        known = self.known[i, j] & self.known[i, j + 1] & self.known[i + 1, j] & self.known[i + 1, j + 1]
+        return np.where(inside & known, self.at(u, v) + self.middle, np.nan)
 
     def at(self, u, v):
         rows, cols = self.grid.shape

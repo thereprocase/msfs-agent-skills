@@ -2,8 +2,12 @@
 
 Names and attributes follow the SDK schema (Tools/bin/bglcomp.xsd) and the SDK pages "Airport", "Runway" and "Taxiway XML Properties".
 
-Not proven in the simulator. Look at these in the first load:
-- Heights: all are the one "elevation_m", said to be above mean sea level (GEOID). applyFlatten is off, so the simulator's own ground should give the shape.
+Learned from a hand-made airport file that was built and loaded (2026-12-31):
+- A Runway flattens the ground to its "alt", also beyond its edges and with applyFlatten off, unless it has RunwayDeformation points. See layout/runway-profile.csv.
+- Three numbers in one attribute of a Light need a space after each comma ("255, 180, 0"). Without it the package tool stops with C2031.
+
+Files of this tool itself are not proven in the simulator. Look at these in the first load:
+- Heights: apart from runways with a profile all are the one "elevation_m", said to be above mean sea level (GEOID).
 - Headings: the SDK says true north for runways. That a start at the far end faces back along the runway follows from it.
 - Surfaces by name (ASPHALT): the SDK lists such names for painted lines. The airport that we have read uses GUIDs of materials instead.
 - Which way a hold line faces when its points run the other way round, and the brightness and height of the edge lights.
@@ -11,6 +15,7 @@ Not proven in the simulator. Look at these in the first load:
 import re
 import xml.etree.ElementTree as ET
 
+import numpy as np
 from shapely.geometry import box
 
 from . import lights
@@ -28,7 +33,8 @@ LINES = {'center': 'DEFAULT', 'taxi': 'DEFAULT', 'stand': 'DEFAULT', 'hold': 'HO
 # Identifiers of the United States, where runway numbers have no leading zero and the blocks look different.
 FAA = re.compile(r'K[A-Z0-9]{3}|P[AFGHJKMOPTW][A-Z]{2}|T[IJ][A-Z]{2}')
 START_IN = 45.0                     # a start this far from the end keeps the tail of a large aircraft on the pavement; the example airport uses the same
-COLORS = {'blue': '0,60,255', 'white': '255,244,220', 'green': '0,255,90', 'red': '255,20,10', 'amber': '255,180,0', 'yellow': '255,180,0'}
+COLORS = {'blue': '0, 60, 255', 'white': '255, 244, 220', 'green': '0, 255, 90', 'red': '255, 20, 10', 'amber': '255, 180, 0', 'yellow': '255, 180, 0'}
+FALLOFF = 30.0                      # meters over which the ground beside a runway with a profile goes back to its own height
 DELETE = ('Aprons', 'Helipads', 'Runways', 'Starts', 'Taxiways', 'BoundaryFences', 'Jetways', 'ControlTowers', 'PaintedElements', 'LightSupports', 'TaxiwaySigns',
           'ApronLights')
 # What pilots and controllers use stays from the simulator, because this tool does not write it.
@@ -101,7 +107,25 @@ def markings(ws, row, native, notes):
                 **{k: 'FALSE' for k in ('singleEnd', 'primaryClosed', 'secondaryClosed')})
 
 
-def one_runway(ws, row, where, notes):
+def profiles(ws):
+    """{runway name: [(ratio from end 1, height above mean sea level)]} from layout/runway-profile.csv."""
+    where, found = 'layout/runway-profile.csv', {}
+    for i, row in enumerate(ws.rows('layout', 'runway-profile.csv'), 2):
+        ratio = number(row.get('ratio'), f'{where} line {i}: ratio', 0, 1)
+        found.setdefault(str(row.get('runway') or '').strip(), []).append((ratio, number(row.get('height_m'), f'{where} line {i}: height_m', -500, 9000)))
+    for name, points in found.items():
+        points.sort()
+        ratios = [r for r, _ in points]
+        if len(set(ratios)) != len(ratios) or ratios[0] != 0 or ratios[-1] != 1:
+            raise WorkspaceError(f'{where}: runway "{name}" needs points from ratio 0 (end 1) to 1 (end 2), each ratio once')
+    return found
+
+
+def height_at(points, ratio):
+    return {'alt': f'{float(np.interp(ratio, *zip(*points))):.3f}', 'altType': 'GEOID'}
+
+
+def one_runway(ws, row, where, notes, points=None):
     """The Runway element, or None. End 1 of the file is the PRIMARY end: the number painted there is the number of the element."""
     ends = runway_ends(row.get('name'))
     if not ends:
@@ -119,13 +143,19 @@ def one_runway(ws, row, where, notes):
     frame = Frame(*first)
     e, n = frame.en(*second)
     written, native = surface(ws, row.get('surface'), notes)
-    runway = ET.Element('Runway', **at(*frame.latlon(e / 2, n / 2)), **height(ws), heading=f'{heading:.5f}', length=f'{length:.3f}', width=f'{row["width"]:.2f}',
+    runway = ET.Element('Runway', **at(*frame.latlon(e / 2, n / 2)), **(height_at(points, .5) if points else height(ws)), heading=f'{heading:.5f}', length=f'{length:.3f}', width=f'{row["width"]:.2f}',
                         surface=written, number=ends[0][0], designator=ends[0][1], primaryTakeoff='TRUE', primaryLanding='TRUE', secondaryTakeoff='TRUE',
                         secondaryLanding='TRUE', groundMerging='TRUE', excludeVegetationAround='TRUE')
     if any(d != 'NONE' for _, d in ends):
         runway.set('primaryDesignator', ends[0][1])
         runway.set('secondaryDesignator', ends[1][1])
     # The order of these parts is fixed by the schema.
+    if points:
+        runway.set('falloff', f'{FALLOFF:g}')
+        for ratio, _ in points:
+            ET.SubElement(runway, 'RunwayDeformation', ratio=f'{ratio:.9f}', **height_at(points, ratio))
+    else:
+        notes.append(f'{row["name"]}: NO HEIGHT PROFILE. The simulator will flatten the runway and the ground around it to {elevation(ws):.1f} m. See go.py runway-profile')
     ET.SubElement(runway, 'Markings', **markings(ws, row, native, notes))
     edge = (row.get('edge_lights') or 'NONE').strip().upper()
     if edge not in ('NONE', 'LOW', 'MEDIUM', 'HIGH'):
@@ -136,14 +166,18 @@ def one_runway(ws, row, where, notes):
             ET.SubElement(runway, 'OffsetThreshold', end=end, length=f'{meters:.2f}')
     inside = min(START_IN, length / 10) / length
     for end, part, turn in (('PRIMARY', inside, 0), ('SECONDARY', 1 - inside, 180)):
-        ET.SubElement(runway, 'RunwayStart', end=end, **at(*frame.latlon(e * part, n * part)), **height(ws), heading=f'{(heading + turn) % 360:.5f}')
+        ET.SubElement(runway, 'RunwayStart', end=end, **at(*frame.latlon(e * part, n * part)), **(height_at(points, part) if points else height(ws)), heading=f'{(heading + turn) % 360:.5f}')
     return runway
 
 
 def add_runways(ws, airport, notes):
     where = 'layout/runways.csv'
     rows = runways(ws.frame, ws.rows('layout', 'runways.csv'))
-    made = [r for r in (one_runway(ws, row, where, notes) for row in rows) if r is not None]
+    shapes = profiles(ws)
+    unknown = sorted(set(shapes) - {str(r['name']).strip() for r in rows})
+    if unknown:
+        raise WorkspaceError(f'layout/runway-profile.csv: no runway is named {", ".join(unknown)} in {where}. The names must be the same, with the same end first')
+    made = [r for r in (one_runway(ws, row, where, notes, shapes.get(str(row['name']).strip())) for row in rows) if r is not None]
     if not made:
         raise WorkspaceError(f'{where} has no runway. An airport needs at least one; see go.py bootstrap')
     airport.extend(made)
@@ -213,13 +247,13 @@ def add_lines(ws, airport, notes):
 def light_preset(name, kind, color):
     """A LightPreset. The numbers are guesses by eye, the two flashing halves of a guard light come from an existing airport. No fixture is drawn by day."""
     preset = ET.Element('LightPreset', name=name)
-    common = dict(color=COLORS.get(color, COLORS['white']), direction='0,0,0', fade='NO_FADE')
+    common = dict(color=COLORS.get(color, COLORS['white']), direction='0, 0, 0', fade='NO_FADE')
     if kind == 'guard light':
         for side, phase in (('0.2', '0'), ('-0.2', '0.625')):
-            ET.SubElement(preset, 'Light', type='UNIDIRECTIONAL', intensity='200', radius='0.25', relativePosition=f'0.45,0,{side}', duration='0.625', period='1.25',
+            ET.SubElement(preset, 'Light', type='UNIDIRECTIONAL', intensity='200', radius='0.25', relativePosition=f'0.45, 0, {side}', duration='0.625', period='1.25',
                           phase=phase, boostDayLight='TRUE', **common)
     else:
-        ET.SubElement(preset, 'Light', type='OMNIDIRECTIONAL', intensity='30', radius='0.1', relativePosition='0.3,0,0', boostDayLight='FALSE', **common)
+        ET.SubElement(preset, 'Light', type='OMNIDIRECTIONAL', intensity='30', radius='0.1', relativePosition='0.3, 0, 0', boostDayLight='FALSE', **common)
     return preset
 
 

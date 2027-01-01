@@ -55,6 +55,10 @@ class Made(Case):
         rows = [dict(r, **more) for r in Workspace(a.root).rows('layout', 'runways.csv')]
         write_rows(a.root / 'layout' / 'runways.csv', rows)
 
+    def runway_name(self, a):
+        from fs24go.core import Workspace
+        return Workspace(a.root).rows('layout', 'runways.csv')[0]['name']
+
     def make(self, a, *args):
         code, out = run(package.COMMANDS, 'package', a, *args)
         self.assertEqual(code, 0)
@@ -67,6 +71,7 @@ class Made(Case):
         """An airport with one of everything."""
         a = self.airport(where)
         self.rows(a, displaced1_m=100, edge_lights='MEDIUM', markings='precision')
+        write_rows(a.root / 'layout' / 'runway-profile.csv', [dict(runway=self.runway_name(a), ratio=r, height_m=h) for r, h in ((0, 100), (.4, 103.5), (1, 102))])
         hole = a.box('ramp', 'apron', -100, 90, 100, 190, surface='concrete:plates')
         hole['geometry']['coordinates'] += a.box('', '', -20, 120, 20, 160)['geometry']['coordinates']
         a.geojson('layout/pavement.geojson', [hole, a.box('a', 'taxiway', -400, 60, 400, 75), a.box('g', 'grass', 200, 90, 250, 140),
@@ -119,6 +124,57 @@ class Runway(Made):
                     self.assertLess(math.hypot(e - e0, n), .05)
                     self.assertAlmostEqual(float(starts[end].get('heading')), heading, delta=.01)
                 self.assertGreater(float(airport.get('airportTestRadius')), 500)
+
+    def test_profile(self):
+        """Without heights along it, the simulator flattens the land around a runway."""
+        a = self.airport()
+        self.assertIn('NO HEIGHT PROFILE', self.make(a, '--only', 'runways'))
+        name = self.runway_name(a)
+        file = a.root / 'layout' / 'runway-profile.csv'
+        write_rows(file, [dict(runway=name, ratio=r, height_m=h) for r, h in ((1, 110), (0, 100), (.5, 102))])
+        self.assertNotIn('NO HEIGHT PROFILE', self.make(a, '--only', 'runways'))
+        r = self.parsed(a).find('Runway')
+        self.assertEqual([x.tag for x in r][:4], ['RunwayDeformation'] * 3 + ['Markings'])
+        self.assertEqual([(float(x.get('ratio')), float(x.get('alt')), x.get('altType')) for x in r.findall('RunwayDeformation')],
+                         [(0, 100, 'GEOID'), (.5, 102, 'GEOID'), (1, 110, 'GEOID')])
+        self.assertEqual((float(r.get('alt')), r.get('falloff')), (102, '30'))
+        self.assertEqual([round(float(x.get('alt')), 2) for x in r.findall('RunwayStart')], [100.18, 109.28])
+        for bad in ([(0, 100), (.9, 101)], [(0, 100), (0, 101), (1, 102)], [(0, 100), (2, 101)], [(0, 'x'), (1, 101)], [(0, 100), (1, '')]):
+            write_rows(file, [dict(runway=name, ratio=r, height_m=h) for r, h in bad])
+            with self.subTest(bad=bad), self.assertRaises(WorkspaceError):
+                self.make(a, '--only', 'runways')
+        write_rows(file, [dict(runway='27/09', ratio=r, height_m=100) for r in (0, 1)])
+        with self.assertRaisesRegex(WorkspaceError, 'same end first'):
+            self.make(a, '--only', 'runways')
+
+    def test_profile_from_terrain(self):
+        from fs24go import layout
+        for where in PLACES:
+            with self.subTest(where=where):
+                a = self.airport(where)
+                # Ground that rises by 1 m per 100 m toward the east.
+                step, half = 10.0, 800.0
+                u, v = np.meshgrid(np.arange(-half, half + 1, step), np.arange(-half, half + 1, step))
+                t = a.frame.uv(*a.at(100, 0))
+                np.save(a.root / 't.npy', 102.5 + (u * t[0] + v * t[1]) / 100 / 100)
+                write_json(a.root / 't.json', dict(u0=-half, v0=-half, step=step))
+                self.change(a, terrain=dict(file='t.npy'))
+                code, out = run(layout.COMMANDS, 'runway-profile', a)
+                self.assertEqual(code, 0)
+                self.make(a, '--only', 'runways')
+                r = self.parsed(a).find('Runway')
+                points = [float(x.get('alt')) for x in r.findall('RunwayDeformation')]
+                self.assertAlmostEqual(points[0], 97.5, delta=.02)
+                self.assertAlmostEqual(points[-1], 107.5, delta=.02)
+                with self.assertRaisesRegex(WorkspaceError, '--force'):
+                    run(layout.COMMANDS, 'runway-profile', a)
+                self.change(a, elevation_m=336)
+                with self.assertRaisesRegex(WorkspaceError, 'feet or meters'):
+                    run(layout.COMMANDS, 'runway-profile', a, '--force')
+                self.change(a, elevation_m=102.5)
+                write_json(a.root / 't.json', dict(u0=0, v0=0, step=step))
+                with self.assertRaisesRegex(WorkspaceError, 'does not cover'):
+                    run(layout.COMMANDS, 'runway-profile', a, '--force')
 
     def test_names(self):
         for name, ends in (('09/27', [('9', 'NONE'), ('27', 'NONE')]), ('18L/36R', [('18', 'LEFT'), ('36', 'RIGHT')]), ('N/S', [('NORTH', 'NONE'), ('SOUTH', 'NONE')]),
@@ -199,6 +255,10 @@ class Everything(Made):
         used = {x.get('preset') for x in airport.findall('ApronEdgeLights/EdgeLights')}
         self.assertEqual(used, {'TEST_TAXI_EDGE', 'TEST_GUARD'})
         self.assertEqual({x.get('name'): len(x) for x in airport.findall('LightPreset')}, {'TEST_TAXI_EDGE': 1, 'TEST_GUARD': 2})
+        # The package tool stops at "255,180,0" (C2031), and the schema does not notice.
+        for x in airport.findall('LightPreset/Light'):
+            for key in ('color', 'direction', 'relativePosition'):
+                self.assertRegex(x.get(key), r'^-?[\d.]+, -?[\d.]+, -?[\d.]+$')
         self.change(a, light_presets={'blue': 'DEFAULT_TAXI_EDGE', 'guard light': 'MY_GUARD'})
         self.make(a)
         airport = self.parsed(a)

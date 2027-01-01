@@ -37,6 +37,8 @@ Goal: the simulator's own ground picture, outside the simulator, with coordinate
 Goal: prove the chain with the smallest possible package: runways on the surveyed ends, one test box with a different color on each side.
 
 1. Put the field elevation into `airport.json`, in meters above mean sea level: `"elevation_m": 102.1`. Check `layout/runways.csv` with `go.py runways`.
+   Give every runway its heights: `go.py runway-profile` with a `terrain` grid, or the published threshold elevations by hand in `layout/runway-profile.csv`. A runway without them flattens the
+   land around it, even with `applyFlatten` off.
 2. `go.py package --only runways --test-box` writes the project folder `project/` with the package `fs24-IDENT` (in small letters). Read every line that it prints. It never writes over a folder that it did not make.
 3. Move any other scenery of this airport out of the Community folders, with the person's permission and the simulator closed. Do not delete it.
 4. Build, one of two ways. Write down how long it took.
@@ -50,6 +52,7 @@ Goal: prove the chain with the smallest possible package: runways on the surveye
    - Is the stock airport gone: runways, taxiways, signs? Which stock buildings are left?
    - Do the painted runway edges lie on the printed ones, at both ends? Is the right number at each end?
    - Does the runway lie on the ground, without a step or a gap at the ends? Does the height in the simulator fit the published one?
+     Read the ground height at both ends, the middle and a few stands, and compare with lidar.
    - Start at each end of the runway. Does the aircraft stand on the pavement and look down the runway?
    - The test box: blue is meant to face true north and red east. If yellow faces north, set `"model_turn": 0` in `airport.json`. If red faces west while blue faces north, models are mirrored: stop and find out why.
 7. Take it out again: close the simulator, then move `fs24-IDENT` out of the Community2024 folder. After a build in the Project Editor there is nothing to move: close the project and restart the
@@ -58,6 +61,7 @@ Goal: prove the chain with the smallest possible package: runways on the surveye
 - Edit the workspace, not the files in `project/`. Do not save from the Scenery Editor: it rewrites the airport file. `package` notices a changed file and stops; `--force` writes over it.
 - Later loads use the same folder: `go.py package` without options writes pavement, paint, lights, taxi routes and models as far as the workspace has them, and says what it left out.
 - Not proven yet: this command's files fit the SDK schema, but nobody has built them in the simulator. Heights, headings, surfaces by name and `model_turn` are what this sprint is for.
+  Known from a hand-made file at one airport (2026-12-31): runway profiles work, `model_turn` 180 was right, and guard lights with these values compile but were not seen to shine.
 - Show: pictures from the simulator. Gate: seen by someone, with the date. Nothing big is built before this; `go.py sprint` and `go.py set` hold you to it.
 
 ## 4. Ground walk

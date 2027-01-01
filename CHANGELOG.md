@@ -11,7 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH. T
 
 Added fs24-airport-go: a workflow in twelve sprints for a whole airport anywhere on earth, with or without an older scenery, and its tools: workspace and decisions, planning map, grid walk sheets,
 runway and offset checks, airfield light checks and sketches, lamp placement, day and night renders, checkpoint pages, a privacy scan and a package writer. The package writer's output passes the SDK
-schema; it has not been built or loaded in the simulator yet.
+schema; it has not been built or loaded in the simulator yet. Two lessons from a hand-made airport that was: runways get a height profile (`runway-profile`), because a runway without one
+flattens the land around it, and light presets are written in the number format that the package tool accepts.
 
 ## 0.6.1 - 2026-12-30
 

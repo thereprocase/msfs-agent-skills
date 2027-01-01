@@ -44,12 +44,13 @@ references/           pictures and documents, never published (git-ignored)
 - **The layout lives on the base picture, without a shift.** The simulator prints that picture at its own coordinates, and your pavement has to cover it. The tools line the other pictures up
   with it by the difference of the shifts. Only runway ends come from the survey; an offset under 1 m hides under the runway's own edge.
 - `light_presets` (optional): which LightPreset each color or kind uses, for example `{"blue": "MY_BLUE", "guard light": "MY_GUARD"}`. `package` defines each of them in the airport file, except
-  names that begin with `DEFAULT_`: those have to be known to the simulator.
+  names that begin with `DEFAULT_`: those have to be known to the simulator. `DEFAULT_TAXI_EDGE` was seen to work (blue edge lights).
 - For `package` (all optional): `package` `{"name": "fs24-xxxx", "creator": "..."}`; `paint_style` `faa` or `icao`; `surfaces`, the GUID of a material for a surface, such as
   `{"asphalt": "{...}"}`; `model_turn`, degrees added to `heading_true` of every model (default 180, see sprint 3); `magvar`, written as it is. The SDK page says west is positive; the airport
   that we have read holds 345 for a variation of about 15 degrees west. Check it on the compass.
 - `lit_rooms` (optional): `["GROUP" or "GROUP/building"]`, buildings with light behind the glass at night.
 - `terrain` (optional): `{"file": "x.npy"}`, a grid of heights in meters, rows along `v`, columns along `u`, with `x.json` beside it: `u0`, `v0`, `step`.
+  For `runway-profile` it has to be bare ground above mean sea level (geoid).
 - `private_words`: names and words that `scan` must find. Better in `local/private.txt`, one on each line.
 
 ## state.json
@@ -77,6 +78,12 @@ A list of `{"sprint": 5, "when": "2026-12-31T19:40", "words": "...", "means": ".
 end 2 is about 10 times that number, plus the magnetic variation.
 
 Two more columns are optional and used by `package`: `markings` (none, basic, precision; default basic on hard surfaces) and `edge_lights` (NONE, LOW, MEDIUM, HIGH; default NONE).
+
+## layout/runway-profile.csv
+
+`runway,ratio,height_m`. `runway` is the name in `runways.csv`, with the same end first. `ratio` runs from 0 at end 1 to 1 at end 2; both must be there. `height_m` is above mean sea level
+(geoid). `go.py runway-profile` writes it from `terrain`; without lidar, write at least the published threshold elevations by hand. `package` turns it into RunwayDeformation points.
+Without it the simulator flattens the runway and the ground around it to one height: at a real airport one end stood 9.3 m too high.
 
 ## layout/pavement.geojson, official/*.geojson
 

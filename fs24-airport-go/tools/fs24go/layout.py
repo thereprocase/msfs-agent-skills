@@ -463,6 +463,52 @@ def run_bootstrap(args):
 
 # ---------------------------------------------------------------------------------------------------------------- runways
 
+def add_profile(p):
+    p.add_argument('--step', type=float, default=75.0, help='meters between two points (default 75)')
+    p.add_argument('--force', action='store_true', help='overwrite layout/runway-profile.csv')
+
+
+def run_profile(args):
+    """Heights along each runway from the terrain grid: the median across the middle 10 m, or across the whole width of a narrower runway."""
+    from .airport_xml import elevation
+    from .ground import Terrain
+    ws = Workspace(args.ws)
+    spec, rows, target = ws.airport.get('terrain'), runways(ws.frame, ws.rows('layout', 'runways.csv')), ws.path('layout', 'runway-profile.csv')
+    if not spec:
+        raise WorkspaceError('airport.json has no "terrain". The profile needs a grid of bare ground heights above mean sea level, see references/workspace.md')
+    if not rows:
+        raise WorkspaceError('layout/runways.csv is missing or empty')
+    if target.exists() and not args.force:
+        raise WorkspaceError('layout/runway-profile.csv exists. Use --force to replace it')
+    if not 5 <= args.step <= 1000:
+        raise WorkspaceError('--step must be 5 to 1000 meters')
+    terrain = Terrain(ws.inside(spec.get('file', '') if isinstance(spec, dict) else spec))
+    field = elevation(ws)
+    found = []
+    for row in rows:
+        a, b = np.array(row['a']), np.array(row['b'])
+        length = float(np.hypot(*(b - a)))
+        if length < 50:
+            raise WorkspaceError(f'runway {row["name"]} is {length:.0f} m long. Check the ends.')
+        along = (b - a) / length
+        side, ratios = np.array([-along[1], along[0]]), np.linspace(0, 1, max(2, round(length / args.step) + 1))
+        half = min(5.0, (row['width'] or 10) / 2)
+        spots = (a + ratios[:, None] * (b - a))[:, None] + np.linspace(-half, half, 11)[None, :, None] * side
+        z = terrain.sea_level(spots[..., 0], spots[..., 1])
+        if np.isnan(z).all(axis=1).any():
+            raise WorkspaceError(f'runway {row["name"]}: the terrain grid does not cover it from end to end')
+        heights = np.nanmedian(z, axis=1)
+        if abs(float(np.median(heights)) - field) > 30:
+            raise WorkspaceError(f'runway {row["name"]}: the terrain says {np.median(heights):.1f} m, elevation_m says {field:.1f} m. Check feet or meters, and sea level or ellipsoid')
+        slope = np.abs(np.diff(heights)) / (length / (len(ratios) - 1)) * 100
+        print(f'{row["name"]:10}{len(ratios):4} points, {heights[0]:.2f} m at end 1, {heights[-1]:.2f} m at end 2, {heights.min():.2f} to {heights.max():.2f} m, steepest {slope.max():.2f} percent')
+        if slope.max() > 3:
+            print(f'{row["name"]}: STEEPER THAN A RUNWAY. Look for a building, a bridge or a gap in the terrain grid')
+        found += [dict(runway=str(row['name']).strip(), ratio=f'{r:.9f}', height_m=f'{h:.3f}') for r, h in zip(ratios, heights)]
+    write_rows(target, found, ['runway', 'ratio', 'height_m'])
+    print(f'layout/runway-profile.csv: {len(found)} points. Compare the ends with the published threshold elevations.')
+
+
 def runway_key(name):
     return tuple(sorted(part.strip().upper().lstrip('0') for part in str(name).split('/')))
 
@@ -889,6 +935,7 @@ def draw_missing(ws, args, ours, official, found):
 COMMANDS = {
     'bootstrap': ('start runways, pavement and buildings from OurAirports and OpenStreetMap files that you downloaded', add_bootstrap, run_bootstrap),
     'runways': ('table of runway length, true heading, width and displaced thresholds, compared with surveyed ends', add_runways, run_runways),
+    'runway-profile': ('heights along each runway from the terrain grid, so that the simulator does not flatten it', add_profile, run_profile),
     'offset': ('robust shift between two sets of points, and whether it is worth anything', add_offset, run_offset),
     'sheets': ('grid walk sheets: base image, layout on it, and other aerials, sector by sector', add_sheets, run_sheets),
     'missing': ('official pavement that the layout does not have (a checklist)', add_missing, run_missing),
