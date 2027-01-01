@@ -66,6 +66,12 @@ class Frame:
     def unturn(self, u, v):
         return u * self._c + v * self._s, -u * self._s + v * self._c
 
+    def north_at(self, lat, lon):
+        """True heading, seen at the reference point, of north at another place. Add it to a true heading there to draw it in this frame."""
+        step = .001 if lat < 89.9 else -.001
+        (e, n), (e1, n1) = self.en(lat, lon), self.en(float(lat) + step, lon)
+        return math.degrees(math.atan2((e1 - e) * step, (n1 - n) * step))
+
     def uv(self, lat, lon):
         return self.turn(*self.en(lat, lon))
 
@@ -170,6 +176,11 @@ class Workspace:
         with open(file, encoding='utf-8-sig', newline='') as f:
             return list(csv.DictReader(f))
 
+    @property
+    def base(self):
+        """Name of the picture that the layout lives on, or None. The first one when airport.json does not say."""
+        return self.airport.get('base') or next(iter(self.airport.get('pictures', {})), None)
+
     def pictures(self):
         """Pictures with coordinates named in airport.json: {name: Picture}, lined up with the ground of the layout.
 
@@ -177,7 +188,7 @@ class Workspace:
         each shift leads to the survey. Here the base picture's shift is taken off all of them: the base gets none, the others get the way to the base.
         """
         specs = self.airport.get('pictures', {})
-        base = specs.get(self.airport.get('base'), {})
+        base = specs.get(self.base, {})
         found = {}
         for name, spec in specs.items():
             if not isinstance(spec, dict) or 'file' not in spec:
@@ -239,7 +250,9 @@ class Picture:
             raise WorkspaceError(f'picture {self.file} is missing')
         numbers = self.spec.get('world')
         if numbers is None:
-            for end in ('.jgw', '.pgw', '.tfw', '.wld', self.file.suffix + 'w'):
+            # The world file of a sim.jpg must not serve a sim.png of another size beside it.
+            kind = self.file.suffix.lower()
+            for end in ({'.jpg': '.jgw', '.jpeg': '.jgw', '.png': '.pgw', '.tif': '.tfw', '.tiff': '.tfw'}.get(kind, kind + 'w'), kind + 'w', '.wld'):
                 beside = self.file.with_suffix(end)
                 if beside.is_file():
                     numbers = [float(x) for x in beside.read_text().split()]
@@ -277,6 +290,8 @@ class Picture:
     def view(self, frame, u, v, wide, size):
         """Cut a turned window: center u, v and width in meters, size in pixels. The shift is applied."""
         from PIL import Image
+        if not self._project and abs(frame.lat) > 89:
+            raise WorkspaceError(f'{self.file.name}: a picture in degrees cannot be used at a pole. Convert it to a polar projection (EPSG:3031 or 3413)')
         w, h = size
         high = wide * h / w
         de, dn = float(self.spec.get('shift_e', 0)), float(self.spec.get('shift_n', 0))

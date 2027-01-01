@@ -384,14 +384,20 @@ def pick_fixture(row, catalog, height):
 def light_of(row, key, catalog):
     """Fixture, candela, cone, kelvin and tilt. What the row says wins over the catalog. `more` holds the other beams of a fixture with two."""
     kind = catalog[key]
-    lumens = number(row, 'lumens', 0) or float(kind['lumens'])
+    own_lumens = number(row, 'lumens', 0)
+    lumens = own_lumens or float(kind['lumens'])
     candela, cone = number(row, 'candela', 0), number(row, 'cone', 1, 360)
     kelvin = (row.get('kelvin') or '').strip().lower() or kind['kelvin']
     kelvin = 'red' if kelvin == 'red' or row['kind'] == 'obstruction' else number(dict(kelvin=kelvin), 'kelvin', 500, 30000)
-    beams, first = [], beams_of(kind)[0][0]
+    beams, first, first_cone = [], beams_of(kind)[0][0], cone or beams_of(kind)[0][2]
     for share, fixed, width, tilt in beams_of(kind):
         width = cone or width
-        light = candela * (share / first if share and first else 1.) if candela else fixed or lumens * share / solid_angle(width)
+        if candela:                                          # the same lumens in a wider beam give fewer candela
+            light = candela * (share / first * solid_angle(first_cone) / solid_angle(width) if share and first else 1.)
+        elif own_lumens:
+            light = own_lumens * (share or 1.) / solid_angle(width)
+        else:
+            light = fixed or lumens * share / solid_angle(width)
         beams.append([round(light, 1), width, tilt])
     own = number(row, 'tilt', -90, 90)
     lamp = dict(fixture=key, candela=beams[0][0], cone=beams[0][1], kelvin=kelvin, heading=0., tilt=beams[0][2] if own is None else own, how=row.get('how') or '')
@@ -418,7 +424,7 @@ class Plan:
             kind = (row.get('kind') or '').strip().lower()
             if kind not in FAMILY:
                 raise LeftOut(f'kind "{kind}" is not one of {", ".join(FAMILY)}')
-            row = dict(row, kind=kind)
+            row = dict(row, kind=kind, on_top=not str(row.get('height_m') or '').strip())
             lat, lon = number(row, 'lat', -90, 90), number(row, 'lon', -360, 360)
             if lat is None or lon is None:
                 raise LeftOut('no place')
@@ -514,6 +520,7 @@ def _mount_pole(plan, row, lamp, lat, lon, height):
 
 def _mount_top(plan, row, lamp, lat, lon, height):
     lamp['heading'] = round(lamp['heading'] or 0., 1)
+    pole, height = height, 1e4 if row.get('on_top') else height          # without a height it belongs on the roof, not on the nearest floor
     for choices in plan.choices(row, lat, lon, REACH):
         found = []
         for m, q in choices:
@@ -534,7 +541,7 @@ def _mount_top(plan, row, lamp, lat, lon, height):
             return
     if (row.get('building') or '').strip():
         raise LeftOut('no model below')
-    plan.to_pole(lamp, lat, lon, height)
+    plan.to_pole(lamp, lat, lon, pole)
 
 
 MOUNT = {'wall': _mount_wall, 'flood': _mount_wall, 'ceiling': _mount_ceiling, 'pole': _mount_pole, 'mast': _mount_pole, 'obstruction': _mount_top}
@@ -616,7 +623,9 @@ class Likely:
             if other is not model:
                 lat, lon = model.frame.latlon(*(point[:2] + out * .6))
                 q = other.at(lat, lon)
-                if other.near(q) and len(z := other.levels(q)) and z.max() > point[2]:
+                # Heights count from the ground of each model; compare them above sea level when both are known.
+                step = other.grade - model.grade if None not in (other.grade, model.grade) else 0.
+                if other.near(q) and len(z := other.levels(q)) and z.max() + step > point[2]:
                     return True
         return False
 

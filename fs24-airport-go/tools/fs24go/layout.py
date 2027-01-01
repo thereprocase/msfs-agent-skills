@@ -106,7 +106,7 @@ def buildings(ws):
     for file in sorted(ws.path('buildings').glob('*/placements.json')):
         for item in read_json(file):
             u, v = place(ws.frame, item.get('lat'), item.get('lon'), str(file))
-            found.append((Path(str(item.get('file', ''))).stem, u, v, float(item.get('heading_true', 0))))
+            found.append((Path(str(item.get('file', ''))).stem, u, v, float(item.get('heading_true') or 0) + ws.frame.north_at(float(item['lat']), float(item['lon']))))
     return found
 
 
@@ -396,6 +396,10 @@ def run_runways(args):
         wide = (f'{width:9.1f}{width / FOOT:10.0f}' if width else f'{"?":>9}{"?":>10}')
         moved = ''.join(f'{f"{d:.1f} / {d / FOOT:.0f}":>21}' for d in (d1, d2))
         print(f'{row["name"]:10}{length:10.1f}{length / FOOT:11.0f}{heading:10.3f}{wide}{moved}')
+        painted = re.match(r'\s*(\d{1,2})[LCRlcr]?\s*/', str(row['name']))
+        # Names are magnetic and old, so only a difference that cannot come from that counts.
+        if painted and abs((heading - 10 * int(painted[1]) + 180) % 360 - 180) > 90:
+            notes.append(f'{row["name"]}: the heading from end 1 to end 2 is {heading:.0f}, but {painted[1]} is painted at end 1. The ends look swapped.')
         if not args.ends:
             continue
         other = survey.get(runway_key(row['name']))
@@ -403,9 +407,12 @@ def run_runways(args):
             notes.append(f'{row["name"]}: not in {Path(args.ends).name}')
             continue
         true = [(float(other['lat1']), float(other['lon1'])), (float(other['lat2']), float(other['lon2']))]
-        # The survey may list the ends the other way round.
-        if line(*ends[0], *true[1])[0] < line(*ends[0], *true[0])[0]:
+        # The survey may list the ends the other way round. Its name says so; the nearer end must not decide, or swapped ends would look perfect.
+        first = [runway_key(str(r['name']).split('/')[0]) for r in (row, other)]
+        if first[0] != first[1]:
             true.reverse()
+        if line(*ends[0], *true[1])[0] < line(*ends[0], *true[0])[0]:
+            notes.append(f'{row["name"]}: THE ENDS ARE SWAPPED against the survey. End 1 must be where {end_name(row["name"], 0)} is painted. Displaced thresholds belong to the ends too.')
         for i in range(2):
             distance, direction = line(*true[i], *ends[i])
             toward = f' toward {direction:03.0f} deg true' if distance >= .05 else ''
@@ -451,7 +458,7 @@ def robust_shift(a, b, ids=False, reach=30.0):
     error = float(np.linalg.norm(1.2533 * spread / math.sqrt(len(used))))
     before, after = (float(np.median(np.linalg.norm(used - s, axis=1))) for s in (0, shift))
     return dict(shift=shift, spread=spread, error=error, before=before, after=after, used=len(used), pairs=len(diff),
-                zero=before - after <= max(2 * error, .05))
+                zero=float(np.hypot(*shift)) <= max(2 * error, .05))
 
 
 def add_offset(p):
@@ -487,7 +494,7 @@ def run_offset(args):
     if found['used'] < 5:
         print(f'Only {found["used"]} pairs: too few to judge the shift. Read more points.')
     elif found['zero']:
-        print('Zero is as good: the shift gains little against its own uncertainty. Keep shift_e 0 and shift_n 0.')
+        print('Zero is as good: the shift is not larger than its own uncertainty. Keep shift_e 0 and shift_n 0.')
     else:
         print(f'For airport.json, in the picture that A was read from: "shift_e": {e:.2f}, "shift_n": {n:.2f}')
     return 0
@@ -512,6 +519,8 @@ def sector_window(grid, name):
 
 
 def sector_of(grid, u, v):
+    if v > grid['top'] or u < grid['left']:
+        return ''                                            # outside the grid, which starts at A1
     return f'{row_letters(int((grid["top"] - v) // grid["size"]))}{int((u - grid["left"]) // grid["size"]) + 1}'
 
 
@@ -591,7 +600,7 @@ def run_sheets(args):
         raise WorkspaceError('--pixels must be from 200 to 3000')
     grid = walk_grid(ws, shapes, args.size, args.new_grid)
     pictures = ws.pictures()
-    base = ws.airport.get('base') or next(iter(pictures), None)
+    base = ws.base
     unknown = [n for n in [base, *(args.picture or [])] if n and n not in pictures]
     if unknown:
         raise WorkspaceError(f'airport.json has no picture "{unknown[0]}"')

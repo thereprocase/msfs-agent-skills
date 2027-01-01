@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import LineString, Point, box
 from shapely.ops import unary_union
 
-from .core import Workspace, WorkspaceError, read_json, write_rows, write_text
+from .core import Workspace, WorkspaceError, read_json, wrap, write_rows, write_text
 from .layout import AMBER, BLUE, CREAM, FOOT, INK, PAPER, RED, TEAL, TEXT, add_font, font, ground, north_arrow, paved, parts, place, read_csv, scale_bar
 
 KINDS = ('taxiway edge', 'apron edge', 'runway edge', 'threshold', 'end', 'approach', 'guard light', 'papi', 'other')
@@ -472,7 +472,7 @@ def to_xml(ws, lights, everything=False):
             if light['kind'] in RUNWAY_SYSTEM and not everything:
                 skipped += 1
                 continue
-            heading = light.get('heading', '') if light['kind'] == 'guard light' else ''
+            heading = light.get('heading', '') if light['kind'] == 'guard light' or light['kind'] in RUNWAY_SYSTEM else ''
             if light['kind'] == 'guard light' and not heading:
                 notes.append(f'guard light without a heading: {name_of(light)}')
             preset, mapped = preset_name(presets, light['kind'], light.get('color', '').lower())
@@ -488,7 +488,7 @@ def to_xml(ws, lights, everything=False):
             except ValueError:
                 notes.append(f'heading "{heading}" of row {name} is not a number')
         for light in row:
-            ET.SubElement(element, 'Vertex', lat=f'{float(light["lat"]):.8f}', lon=f'{float(light["lon"]):.8f}')
+            ET.SubElement(element, 'Vertex', lat=f'{float(light["lat"]):.8f}', lon=f'{wrap(float(light["lon"])):.8f}')
         if len(row) == 1:
             notes.append(f'row {name} has one light: check that the simulator draws an element with one vertex')
     ET.indent(root, ' ')
