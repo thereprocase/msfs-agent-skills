@@ -8,10 +8,9 @@ import math
 
 import bmesh
 import bpy
+from beam import COLORS, RED, soft_spot, watts
 from mathutils import Matrix, Vector
 
-COLORS = {2100: (1, .36, .05), 3000: (1, .62, .32), 3500: (1, .70, .43), 4000: (1, .78, .55), 5000: (1, .89, .79), 5700: (1, .95, .91)}
-RED = (1, .02, .01)
 MAST = 11.5
 
 
@@ -306,10 +305,11 @@ def pole_mesh(low, high, foot, cache={}):
 
 
 def spot(name, candela, cone, kelvin):
-    """A Blender spot with the brightness of a lamp. Blender wants watts of a light that shines all around: candela * 4 pi / 683."""
+    """A Blender spot with the brightness of a lamp."""
     data = bpy.data.lights.new(name, 'SPOT')
-    data.color, data.spot_size, data.spot_blend = color_of(kelvin)[1], math.radians(min(cone, 180)), .35
-    data.energy, data.shadow_soft_size = candela * 4 * math.pi / 683, .12
+    wide, blend = soft_spot(cone)
+    data.color, data.spot_size, data.spot_blend = color_of(kelvin)[1], math.radians(wide), blend
+    data.energy, data.shadow_soft_size = watts(candela, color_of(kelvin)[1]), .12
     ob = bpy.data.objects.new(name, data)
     ob['candela'], ob['cone'], ob['kelvin'] = candela, cone, str(kelvin)
     return ob

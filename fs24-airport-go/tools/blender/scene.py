@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True                               # the skill folder stays as it was installed
 import fixtures as F  # noqa: E402
 
-BUILDING, GROUND, SMALL, SIDE, GLOWING = range(5)          # as in ink.py
+BUILDING, GROUND, SMALL, SIDE, GLOWING, TREE = range(6)    # as in ink.py
 GLOW = dict(blue=(.02, .12, 1), white=(1, .85, .6), red=(1, .02, .01), green=(.02, 1, .2), yellow=(1, .6, .02))
 NIGHT_EXPOSURE = 6.1
 LENS_AT_NIGHT, WINDOW_AT_NIGHT = 2., .0045                   # the exposure is that of a night photograph, so a lit room is a very small number
@@ -78,6 +78,16 @@ def add_buildings(stage, job, arrays):
         stage.add(ob, 'Buildings', BUILDING)['views'] = row['views']
 
 
+def add_filler(stage, job, arrays):
+    """Plain blocks for buildings without a model, and trees."""
+    for row in job['filler']:
+        data = arrays[row['array']]
+        mesh = loose_mesh(row['name'], data[:, :9], data[:, 9:12])
+        mesh.materials.append(colored(row['name'].split(' group')[0]))
+        kind = TREE if row['array'].startswith('tree') else BUILDING
+        stage.add(bpy.data.objects.new(row['name'], mesh), 'Filler', kind)['views'] = row['views']
+
+
 def ground_material(name, picture):
     m = F.material(name, (.5, .5, .5), rough=.85)
     nodes, links = m.node_tree.nodes, m.node_tree.links
@@ -98,6 +108,7 @@ def add_ground(stage, job, arrays):
         mesh.materials.append(ground_material(name, row['picture']))
         ob = stage.add(bpy.data.objects.new(name, mesh), 'Ground', GROUND)
         ob['views'] = row['views']
+        ob.visible_shadow = False                            # the moon would draw the edge of the terrain onto the far land
     if 'side_points' in arrays:
         mesh = loose_mesh('Cut side', arrays['side_points'], arrays['side_colors'])
         mesh.materials.append(colored('Soil'))
@@ -283,9 +294,10 @@ def _is_black(file):
 def render_night(stage, job):
     scene, view = stage.scene, job['views']['night']
     _night_sky(stage)
-    spots = [light for light in bpy.data.lights if light.type == 'SPOT']
-    for light in spots:                                      # the fast renderer has room for about 2000 shadows
-        light.use_shadow = light.energy >= (40 if len(spots) > 400 else 0)
+    lamps = [ob for ob in bpy.data.objects if ob.type == 'LIGHT' and ob.data.type == 'SPOT']
+    spots = [ob.data for ob in lamps]
+    for ob in lamps:                                         # the fast renderer has room for about 2000 shadows
+        ob.data.use_shadow = ob['candela'] >= (2200 if len(spots) > 400 else 0)
     for m in bpy.data.materials:
         if m.name.startswith('Lamp lens'):
             m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = LENS_AT_NIGHT
@@ -319,6 +331,7 @@ def main(job):
     stage = Stage()
     add_ground(stage, job, arrays)
     add_buildings(stage, job, arrays)
+    add_filler(stage, job, arrays)
     add_lamps(stage, job)
     add_airfield(stage, job, arrays)
     if 'day' in job['views']:

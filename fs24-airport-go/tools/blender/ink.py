@@ -2,7 +2,7 @@
 import numpy as np
 
 INK, PAPER = np.array((29, 27, 24.)), np.array((243, 239, 230.))
-BUILDING, GROUND, SMALL, SIDE, GLOWING = range(5)          # GLOWING has no outline. Kinds; an object's number is its count * 8 + kind, 0 is empty
+BUILDING, GROUND, SMALL, SIDE, GLOWING, TREE = range(6)    # GLOWING has no outline, SMALL and TREE a soft one. Kinds; an object's number is its count * 8 + kind, 0 is empty
 
 
 def grow(mask, steps):
@@ -56,7 +56,7 @@ def _edges(layers):
         a, b = [slice(None)] * 2, [slice(None)] * 2
         a[axis], b[axis] = slice(1, None), slice(None, -1)
         a, b = tuple(a), tuple(b)
-        other, small = number[a] != number[b], (kind[a] == SMALL) | (kind[b] == SMALL)
+        other, small = number[a] != number[b], np.isin(kind[a], (SMALL, TREE)) | np.isin(kind[b], (SMALL, TREE))
         other &= (kind[a] != GLOWING) & (kind[b] != GLOWING)
         near = np.minimum(depth[a], depth[b])
         jump = np.abs(depth[a] - depth[b]) > near * .0035 + .5
@@ -84,7 +84,8 @@ def draw(layers, sun, width, fine=False):
     weight = width / 1300
     bold = grow(bold, max(0 if fine else 1, round(weight) - 1))
     rim = grow(empty, max(3, round(weight * 3))) & ~empty
-    image[soft] = image[soft] * .55 + INK * .45
+    thin = .25 if fine else .45                              # far trees would turn into dark dots
+    image[soft] = image[soft] * (1 - thin) + INK * thin
     image[fold] = image[fold] * .45 + INK * .55
     image[(bold & ~empty) | rim] = INK
     return image.astype(np.uint8)

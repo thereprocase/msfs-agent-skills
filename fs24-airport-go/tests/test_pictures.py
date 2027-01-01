@@ -1,16 +1,19 @@
 import json
 import math
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
+import shapely
 from PIL import Image
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'tools'), str(Path(__file__).resolve().parent)]
-from blender.launch import has_blender  # noqa: E402
-from fs24go import lamps, pictures as P  # noqa: E402
+from blender import beam, launch  # noqa: E402
+from fs24go import filler, ground as G, lamps, pictures as P  # noqa: E402
 from fs24go.core import Frame, Workspace, WorkspaceError, write_json, write_rows  # noqa: E402
 from test_lamps import hangar, make_airport, quiet, spot  # noqa: E402
 
@@ -52,8 +55,8 @@ class Folder(unittest.TestCase):
 
 class Ground(Folder):
     def canvas(self, ws):
-        canvas = P.Canvas(-400, 700, 1., (800, 1400))
-        P.draw_ground(canvas, P.Site(ws), P.Fonts())
+        canvas = G.Canvas(-400, 700, 1., (800, 1400))
+        G.draw_ground(canvas, G.Site(ws), G.Fonts())
         return canvas.image
 
     def test_same_picture_everywhere(self):
@@ -62,40 +65,74 @@ class Ground(Folder):
             for up in (0., 250.):
                 with self.subTest(place, up=up):
                     image = self.canvas(self.site(place, (), up=up))
-                    self.assertEqual(image.getpixel((409, 700)), P.FILLS['runway'])
-                    self.assertEqual(image.getpixel((409, 104)), P.FILLS['runway'])         # the end at v 600 is row 100
-                    self.assertEqual(image.getpixel((409, 95)), P.GRASS)
-                    self.assertNotEqual(image.getpixel((190, 700)), P.GRASS)
-                    self.assertEqual(image.getpixel((250, 650)), P.GRASS)                   # the hole in the apron
-                    self.assertEqual(image.getpixel((250, 750)) == P.GRASS, False)
+                    self.assertEqual(image.getpixel((409, 700)), G.FILLS['runway'])
+                    self.assertEqual(image.getpixel((409, 104)), G.FILLS['runway'])         # the end at v 600 is row 100
+                    self.assertEqual(image.getpixel((409, 95)), G.GRASS)
+                    self.assertNotEqual(image.getpixel((190, 700)), G.GRASS)
+                    self.assertEqual(image.getpixel((250, 650)), G.GRASS)                   # the hole in the apron
+                    self.assertEqual(image.getpixel((250, 750)) == G.GRASS, False)
 
     def test_building_is_turned(self):
         """Heading 30: the hut in the north west corner of the roof comes to 10 + 30 degrees west of north, seen from the middle."""
         for place in PLACES:
             with self.subTest(place):
-                site = P.Site(self.site(place))
-                m = site.models[0]
-                tri = site.model_uv(m)
+                site = G.Site(self.site(place))
+                tri = site.model_uv(0)
                 hut = tri[tri[..., 2].min(1) > 13].reshape(-1, 3)[:, :2].mean(0) - (-150, 0)
                 t = math.radians(30)
                 want = (-14 * math.cos(t) + 10 * math.sin(t), 10 * math.cos(t) + 14 * math.sin(t))
                 self.assertLess(np.abs(hut - want).max(), .05)
 
     def test_north_at_the_building(self):
-        """4 km east at 78 degrees north north leans toward the meridian of the reference point, so to the west."""
-        site = P.Site(self.site('far north', FAR))
-        spin = site.places['hangars/far'][1]
+        """4 km east at 78 degrees north, north leans toward the meridian of the reference point, so to the west."""
+        site = G.Site(self.site('far north', FAR))
+        spin = site.places[0][1]
         self.assertAlmostEqual(-spin, math.degrees(4000 * math.tan(math.radians(78.25)) / 6.39e6), delta=.003)
 
     def test_terrain(self):
         ws = self.site()
         np.save(ws.path('t.npy'), np.array([[0., 10.], [20., 30.]]))
         write_json(ws.path('t.json'), dict(u0=0, v0=100, step=50))
-        t = P.Terrain(ws.path('t.npy'))
+        t = G.Terrain(ws.path('t.npy'))
         self.assertAlmostEqual(float(t.at(50, 100)) - float(t.at(0, 100)), 10, places=3)        # columns run along u
         self.assertAlmostEqual(float(t.at(0, 150)) - float(t.at(0, 100)), 20, places=3)
         with self.assertRaisesRegex(WorkspaceError, 'terrain'):
-            P.Terrain(ws.path('none.npy'))
+            G.Terrain(ws.path('none.npy'))
+
+
+    def test_every_placement_is_drawn(self):
+        """Two identical hangars share one file and so one name. Both must be there, and a lamp hangs on the one it names."""
+        ws = self.site()
+        file = ws.path('buildings', 'hangars', 'placements.json')
+        first, = json.loads(file.read_text())
+        lat, lon = ws.frame.latlon(150, 0)
+        write_json(file, [first, dict(first, lat=lat, lon=lon, heading_true=0)])
+        lamp = dict(model='hangars/big', fixture='W02', candela=100, cone=90, kelvin=4000, heading=180, tilt=45, how='seen', mount='wall', at=[0, -15, 8], out=[0, -1])
+        write_json(ws.path('lamps', 'plan.json'), dict(attached=[dict(lamp, id='old'), dict(lamp, id='a', placement=0), dict(lamp, id='b', placement=1), dict(lamp, id='gone', placement=2)], poles=[]))
+        site = G.Site(ws)
+        self.assertEqual([round((b[0] + b[2]) / 300) for b in site.model_boxes()], [-1, 1])
+        self.assertEqual([site.model_of(a) for a in site.plan['attached']], [0, 0, 1, None])
+        job = P.SceneJob(site, ws.out('scene/x').parent, (960, 540), G.Fonts())
+        with mock.patch('builtins.print'):
+            job.write(['night'])
+        self.assertEqual(len(job.job['buildings']), 2)
+        at = {x['id']: x['at'] for x in job.job['lamps']}
+        self.assertEqual(set(at), {'old', 'a', 'b'})
+        self.assertLess(np.abs(np.subtract(at['b'], (150, -15, 8))).max(), .05)
+        self.assertLess(np.abs(np.subtract(at['a'], at['old'])).max(), 1e-9)
+
+    def test_numbers_out_of_range(self):
+        for column, bad in (('width_m', '9999'), ('width_m', 'nan'), ('displaced1_m', '-5'), ('lat1', 'inf'), ('lon2', '')):
+            with self.subTest(column, bad=bad):
+                ws = self.site(buildings=())
+                row, = ws.rows('layout', 'runways.csv')
+                write_rows(ws.path('layout', 'runways.csv'), [dict(row, **{column: bad})])
+                with self.assertRaisesRegex(WorkspaceError, column):
+                    G.Site(ws)
+
+    def test_terrain_outside_the_workspace(self):
+        with self.assertRaisesRegex(WorkspaceError, 'outside'):
+            G.Site(self.site(terrain=dict(file='../../secret.npy')))
 
 
 class Map(Folder):
@@ -113,12 +150,35 @@ class Map(Folder):
                 image = P.draw_map(ws, 900, sharp=1)
                 self.assertTrue(600 < image.height < 2400)
 
+    def first_day(self):
+        """Only what bootstrap writes: a runway, and outlines in official/."""
+        ws = self.site(buildings=())
+        found = json.loads(ws.path('layout', 'pavement.geojson').read_text())
+        ws.path('layout', 'pavement.geojson').unlink()
+        write_json(ws.path('official', 'osm-pavement.geojson'), found)
+        house = [ws.frame.latlon_uv(u, v)[::-1] for u, v in ((-300, 200), (-270, 200), (-270, 220), (-300, 220), (-300, 200))]
+        write_json(ws.path('official', 'osm-buildings.geojson'), dict(type='FeatureCollection', features=[
+            dict(type='Feature', properties=dict(kind='building'), geometry=dict(type='Polygon', coordinates=[house]))]))
+        return ws
+
+    def test_first_day(self):
+        ws = self.first_day()
+        site = G.Site(ws)
+        self.assertEqual(P.counts(site), '1 runway, 1 pavement outline, 1 building without a model, 5 airfield lights')
+        self.assertIn('OpenStreetMap', P._remark(site))
+        canvas = G.Canvas(-400, 700, 1., (800, 1400))
+        G.draw_ground(canvas, site, G.Fonts())
+        self.assertNotEqual(canvas.image.getpixel((250, 750)), G.GRASS)
+        self.assertEqual(canvas.image.getpixel((250, 650)), G.GRASS)                        # its hole
+        write_json(ws.path('layout', 'pavement.geojson'), json.loads(ws.path('official', 'osm-pavement.geojson').read_text()))
+        self.assertEqual(G.Site(ws).outlines, [])                                           # the own layout takes over
+
     def test_fonts(self):
-        fonts = P.Fonts()
+        fonts = G.Fonts()
         for text in ('Łódź é ä', '羽田空港', '\U000e0fff', ''):
             fonts.get(text, 20).getmask(text)
         with self.assertRaisesRegex(WorkspaceError, 'font'):
-            P.Fonts('no-such-font.ttf')
+            G.Fonts('no-such-font.ttf')
 
     def test_progress(self):
         state = dict(areas=[dict(id='a', layers=dict(buildings=2)), dict(id='b')], layers=[dict(id='buildings', name='Buildings', step=1)], sprints={})
@@ -137,7 +197,7 @@ class Map(Folder):
 class SceneNumbers(Folder):
     def job(self, ws, area=None, views=('day', 'night'), **more):
         folder = ws.out('scene/x').parent
-        job = P.SceneJob(P.Site(ws), folder, (960, 540), P.Fonts(), area, **more)
+        job = P.SceneJob(G.Site(ws), folder, (960, 540), G.Fonts(), area, **more)
         job.write(list(views))
         return job.job
 
@@ -155,7 +215,7 @@ class SceneNumbers(Folder):
                 self.assertLess(math.hypot(lamp['at'][0] - e, lamp['at'][1] - n), .32)
                 candela, cone, d = lamp['beams'][0]
                 self.assertEqual((candela, cone), (7000, 50))
-                north = P.Site(ws).places[f'hangars/{name}'][1]
+                north = G.Site(ws).places[0][1]
                 want = math.radians(210 + north)
                 self.assertLess(np.abs(np.array(d) - (math.sin(want) * math.cos(math.radians(40)), math.cos(want) * math.cos(math.radians(40)), -math.sin(math.radians(40)))).max(), 1e-3)
                 self.assertAlmostEqual(lamp['facing'], (210 + north) % 360, delta=.01)
@@ -189,6 +249,23 @@ class SceneNumbers(Folder):
         with self.assertRaisesRegex(WorkspaceError, 'cargo'):
             self.job(ws, 'unknown')
 
+    def test_night_camera_on_a_hill(self):
+        """The area lies 60 m above the middle of the airport; the camera has to frame it there."""
+        ws = self.site(terrain=dict(file='t.npy'))
+        u, v = np.meshgrid(np.arange(-1000, 1001, 40), np.arange(-1000, 1001, 40))
+        np.save(ws.path('t.npy'), np.where(np.hypot(u + 150, v) < 200, 560., 500.))
+        write_json(ws.path('t.json'), dict(u0=-1000, v0=-1000, step=40))
+        for grade in (100., None):
+            placed = ws.path('buildings', 'hangars', 'placements.json')
+            write_json(placed, [dict(json.loads(placed.read_text())[0], grade_m=grade)])
+            job = P.SceneJob(G.Site(Workspace(ws.root)), ws.out('scene/x').parent, (960, 540), G.Fonts(), 'hangars')
+            job.write(['night'])
+            self.assertAlmostEqual(job.job['buildings'][0]['at'][2], 60)
+            view = job.job['views']['night']
+            seen = P.project(job._corners(job.focus, 60., 72.), np.array(view['eye']), np.array(view['target']), view['angle'], 16 / 9)
+            self.assertGreater(np.ptp(seen[:, 0]), 1.)
+            self.assertLess(np.abs(seen).max(), .97)
+
     def test_heights_from_another_zero(self):
         """grade_m may count from another zero than the terrain; only the difference between buildings matters."""
         ws = self.site(terrain=dict(file='t.npy'))
@@ -197,10 +274,88 @@ class SceneNumbers(Folder):
         self.assertAlmostEqual(self.job(Workspace(ws.root))['buildings'][0]['at'][2], 0)
 
 
-@unittest.skipUnless(has_blender(), 'Blender is not installed')
+class Filler(Folder):
+    def test_trees_keep_away(self):
+        site = G.Site(self.site())
+        box = (-500, -900, 500, 900)
+        found = filler.scatter(site, box)
+        self.assertGreater(len(found), 100)
+        self.assertTrue(np.array_equal(found, filler.scatter(site, box)))                   # the same in every run
+        beside = (np.abs(found[:, 1]) < 600) & (np.abs(found[:, 0]) < 149)
+        self.assertFalse(beside.any())
+        kept = shapely.union_all([shapely.Polygon(site.pavement[0][2][0]), *(shapely.box(*b) for b in site.model_boxes())])
+        self.assertGreater(shapely.distance(kept, shapely.points(found[:, :2])).min(), 11)
+        self.assertLessEqual(len(found), filler.TREES)
+
+    def test_block_is_closed(self):
+        ring = np.array([(0, 0), (30, 0), (30, 20), (10, 20), (10, 10), (0, 10), (0, 0)], float)
+        tri, colors = filler.blocks([ring, ring + 500], (-5, -5, 50, 50), lambda u, v: u * 0)
+        self.assertEqual(len(tri), len(colors))
+        normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) / 2
+        self.assertAlmostEqual(np.abs(normal[:, 2]).sum(), 500)                             # the roof, and nothing of the one outside the box
+        self.assertAlmostEqual(tri[..., 2].max(), filler.block_height(500))
+
+    def test_options_and_caption(self):
+        for trees in (True, False):
+            job = P.SceneJob(G.Site(self.site()), self.root, (960, 540), G.Fonts(), trees=trees)
+            job.write(['day'])
+            self.assertEqual('invented' in job.caption.lines[2][0], trees)
+            self.assertEqual(any(f['array'].startswith('trees') for f in job.job['filler']), trees)
+
+    def test_block_of_ground_leaves_the_title_alone(self):
+        corners = np.array([(u, v, z) for u in (-500, 500) for v in (-1700, 1700) for z in (-40, 20)], float)
+        title = (-1, .6, .3, 1)
+        eye, target, _ = P.frame_block(corners, [75, 105], .42, 16 / 9, title)
+        hull = shapely.MultiPoint(P.project(corners, eye, target, .42, 16 / 9)).convex_hull
+        self.assertFalse(hull.intersects(shapely.box(*title)))
+        self.assertGreater(hull.area, 1.4)                                                  # of 4: larger than a third of the picture
+
+
+class Beam(unittest.TestCase):
+    def test_soft_edge_keeps_middle_and_lumens(self):
+        for cone in (20, 50, 90, 120, 150):
+            with self.subTest(cone):
+                self.assertEqual(beam.share_at(cone, 0), 1)
+                angles = np.radians(np.linspace(0, 90, 20001))
+                share = np.array([beam.share_at(cone, math.degrees(a)) for a in angles])
+                flux = np.trapezoid(share * np.sin(angles), angles)
+                self.assertAlmostEqual(flux, 1 - math.cos(math.radians(cone / 2)), delta=.002)
+                self.assertLess(np.abs(np.diff(share)).max(), .01)                          # no step
+        self.assertAlmostEqual(beam.share_at(90, 45), .5, places=6)
+
+
+    def test_same_candela_is_as_bright_in_any_color(self):
+        for color in (*beam.COLORS.values(), beam.RED):
+            light = np.array(color) * beam.watts(1000, color) @ (.2126, .7152, .0722)
+            self.assertAlmostEqual(light, 1000 * 4 * math.pi / 683)
+
+
+class FindBlender(Folder):
+    def test_not_from_the_workspace_or_here(self):
+        name = 'blender.exe' if sys.platform == 'win32' else 'blender'
+        for folder in ('here', 'project', 'good'):
+            (self.root / folder).mkdir()
+            (self.root / folder / name).write_bytes(b'x')
+            (self.root / folder / name).chmod(0o755)
+        (self.root / 'good' / 'blender.bat').write_text('exit')
+        here = Path.cwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.root / 'here')
+        path = os.pathsep.join(str(self.root / f) for f in ('here', 'project', 'good')) + os.pathsep + '.'
+        with mock.patch.dict(os.environ, PATH=path, BLENDER=''), mock.patch('builtins.print') as said:
+            self.assertEqual(Path(launch.find_blender(workspace=self.root / 'project')), self.root / 'good' / name)
+            self.assertEqual(said.call_count, 2)
+            with self.assertRaisesRegex(WorkspaceError, 'workspace'):
+                launch.find_blender(str(self.root / 'project' / name), self.root / 'project')
+            for bad in ('blender', str(self.root / 'good' / 'blender.bat') if sys.platform == 'win32' else 'x/blender'):
+                with self.assertRaisesRegex(WorkspaceError, 'full path'):
+                    launch.find_blender(bad)
+
+
+@unittest.skipUnless(launch.has_blender(), 'Blender is not installed')
 class InBlender(Folder):
     def render(self, ws, **more):
-        args = dict(ws=ws.root, view='night', area='hangars', azimuth=None, size='240x136', save=None, engine='cycles', blender=None, font=None)
+        args = dict(ws=ws.root, view='night', area='hangars', azimuth=None, size='240x136', save=None, no_trees=False, engine='cycles', blender=None, font=None)
         return quiet(P.run_scene, **{**args, **more})
 
     def test_light_falls_in_front_of_the_wall(self):
@@ -220,7 +375,7 @@ class InBlender(Folder):
         self.render(ws, view='day', save=str(self.root / 'a.blend'))
         image = pixels(ws.path('out', 'scene-hangars-day.png'), 'RGB')
         self.assertEqual(image.shape, (136, 240, 3))
-        self.assertLess(np.abs(image[-1, 0] - P.PAPER).max(), 4)
+        self.assertLess(np.abs(image[-1, 0] - G.PAPER).max(), 4)
         self.assertLess(image.sum(2).min(), 200)                                        # there is ink
         self.assertGreater((self.root / 'a.blend').stat().st_size, 20000)
 

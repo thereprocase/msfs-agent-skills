@@ -1,504 +1,27 @@
 """Pictures of the whole project: map draws the planning map, scene renders the airport in Blender by day and by night.
 
-Both draw the ground with the same code (draw_ground), so what is wrong on the map is wrong in the scene too. Both work with very little: a workspace with one
-runway gives a map and a scene. All drawing is in the u, v frame of core.Frame, in meters; sizes of text and frames are in points, 900 to the width of a map.
+Both work with very little: a workspace with one runway gives a map and a scene. The drawing of the ground is in ground.py. Sizes of text and frames are in
+points, 900 to the width of a map.
 """
 import math
 from collections import Counter
 from datetime import date
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import shapely
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageFilter
 
-from .core import Frame, Workspace, WorkspaceError, polygons, read_json, write_json
-from .lamps import load_catalog, load_models, toward
-from .project import LAYERS, SPRINTS, next_sprint
+from .core import Frame, Workspace, WorkspaceError, read_json, write_json
+from . import filler
+from .ground import (AMBER, CREAM, FILLS, GRASS, INK, LIGHTS, PAPER, SOFT, TEAL, TEXT, WHITE, areas_of, Canvas, draw_buildings, draw_ground, Fonts,
+                     load_progress, Pen, runway_outline, Site, soft_color)
+from .lamps import load_catalog, toward
+from .project import SPRINTS, next_sprint
 
-Image.MAX_IMAGE_PIXELS = None
-PAPER, INK, TEXT, SOFT = (243, 239, 230), (29, 27, 24), (36, 60, 67), (76, 96, 101)
-TEAL, AMBER, CREAM, PEACH = (15, 107, 120), (232, 150, 70), (255, 253, 248), (255, 217, 171)
-GRASS, WHITE, YELLOW = (207, 214, 172), (250, 248, 240), (222, 160, 40)
-FILLS = {'runway': (150, 149, 143), 'taxiway': (190, 186, 175), 'apron': (221, 214, 199), 'road': (250, 246, 236), 'other': (228, 221, 205), 'grass': GRASS}
-SOFT_RUNWAYS = {'grass': (176, 194, 134), 'turf': (176, 194, 134), 'gravel': (200, 186, 158), 'dirt': (196, 174, 140), 'sand': (222, 204, 160),
-                'snow': (240, 244, 246), 'ice': (222, 236, 242), 'water': (132, 186, 205)}
-LIGHTS = {'blue': (38, 92, 190), 'white': (255, 250, 225), 'yellow': (244, 196, 48), 'red': (206, 52, 40), 'green': (40, 150, 80)}
-STEP_WORDS = ('Not started', 'Information in', 'Roughed in', 'In the simulator', 'Finished')
-STEP_FILLS = (CREAM, (250, 232, 176), (205, 230, 222), (150, 208, 202), (168, 214, 150))
 SUN = (-.62, .34, .72)                                       # right, toward the camera, up, as the camera of the day picture sees it
-
-
-# ---------------------------------------------------------------- text in any script
-
-FONT_FILES = ('bahnschrift.ttf', 'Avenir Next.ttc', 'DejaVuSans-Bold.ttf', 'NotoSans-SemiBold.ttf', 'seguisb.ttf', 'arialbd.ttf', 'Arial Bold.ttf', 'LiberationSans-Bold.ttf',
-              'YuGothB.ttc', 'msyhbd.ttc', 'malgunbd.ttf', 'LeelUIsb.ttf', 'NirmalaB.ttf', 'Nirmala.ttc', 'ebrimabd.ttf', 'NotoSansCJK-Bold.ttc', 'PingFang.ttc',
-              'Hiragino Sans GB.ttc', 'Arial Unicode.ttf', 'NotoSansArabic-Bold.ttf', 'NotoSansThai-Bold.ttf', 'NotoSansDevanagari-Bold.ttf', 'unifont.ttf')
-
-
-@lru_cache(maxsize=None)
-def _open_font(name, size):
-    """A font at a size, or None when it is not on this computer."""
-    try:
-        font = ImageFont.truetype(name, size)
-    except OSError:
-        return None
-    try:
-        font.set_variation_by_name('SemiBold')
-    except (OSError, ValueError, NotImplementedError, AttributeError):
-        pass                                                 # not a font with weights
-    return font
-
-
-@lru_cache(maxsize=None)
-def _has(name, letter):
-    """Does a font have a letter? A missing one draws the same box as a code that no font has."""
-    font = _open_font(name, 24)
-    if font is None:
-        return False
-    shape, none = font.getmask(letter), font.getmask('\U0010fffe')
-    return letter.isspace() or not (shape.size == none.size and bytes(shape) == bytes(none))
-
-
-class Fonts:
-    """Picks for each text the first font that has all of its letters, or the one that has most of them. Never fails."""
-
-    def __init__(self, given=None):
-        if given and _open_font(given, 24) is None:
-            raise WorkspaceError(f'--font {given} cannot be opened as a font')
-        self.names = ([given] if given else []) + list(FONT_FILES)
-
-    def get(self, text, size):
-        size, letters, best = max(4, round(size)), set(text), (0, None)
-        for name in self.names:
-            score = sum(_has(name, c) for c in letters)
-            if score > best[0]:
-                best = (score, name)
-            if score == len(letters):
-                break
-        return _open_font(best[1], size) if best[1] else ImageFont.load_default(size)
-
-
-class Pen:
-    """Draws in points on a picture; k is pixels for each point."""
-
-    def __init__(self, image, k, fonts):
-        self.image, self.k, self.fonts, self.draw = image, k, fonts, ImageDraw.Draw(image)
-
-    def width(self, text, size):
-        return self.fonts.get(text, size * self.k).getlength(text) / self.k
-
-    def fit(self, text, size, width, smallest=.6):
-        """Text and size that fit in a width: smaller first, then shorter."""
-        text, least = ' '.join(str(text).split()), size * smallest
-        while size > least and self.width(text, size) > width:
-            size -= .5
-        if self.width(text, size) > width:
-            while len(text) > 1 and self.width(text + '...', size) > width:
-                text = text[:-1].rstrip()
-            text += '...'
-        return text, size
-
-    def text(self, x, y, text, size, fill=TEXT, anchor='lm'):
-        self.draw.text((x * self.k, y * self.k), text, font=self.fonts.get(text, size * self.k), fill=fill, anchor=anchor)
-
-    def line(self, points, fill, width):
-        self.draw.line([(x * self.k, y * self.k) for x, y in points], fill=fill, width=max(1, round(width * self.k)), joint='curve')
-
-    def box(self, x0, y0, x1, y1, fill, edge=None, width=1., radius=0.):
-        self.draw.rounded_rectangle([v * self.k for v in (x0, y0, x1, y1)], radius * self.k, fill=fill, outline=edge, width=max(1, round(width * self.k)) if edge else 0)
-
-    def disc(self, x, y, r, fill, edge=None, width=1.):
-        self.draw.ellipse([v * self.k for v in (x - r, y - r, x + r, y + r)], fill=fill, outline=edge, width=max(1, round(width * self.k)) if edge else 0)
-
-    def chip(self, x, y, text, size, fill, color, edge, angle=0.):
-        """A small label with its middle at x, y, turned by an angle."""
-        k, w, h = self.k, self.width(text, size) + size * .8, size * 1.5
-        tile = Image.new('RGBA', (round(w * k) + 4, round(h * k) + 4))
-        d = ImageDraw.Draw(tile)
-        d.rounded_rectangle((1, 1, w * k, h * k), h * k * .22, fill=fill, outline=edge, width=max(1, round(size * .07 * k)) if edge else 0)
-        d.text((w * k / 2, h * k / 2), text, font=self.fonts.get(text, size * k), fill=color, anchor='mm')
-        tile = tile.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC)
-        self.image.paste(tile, (round(x * k - tile.width / 2), round(y * k - tile.height / 2)), tile)
-
-
-# ---------------------------------------------------------------- the airport in drawing meters
-
-class Terrain:
-    """Ground heights on a grid: a .npy file, rows along v and columns along u, with a .json beside it that has u0, v0 (of the first cell) and step."""
-
-    def __init__(self, file):
-        try:
-            grid, spec = np.load(file).astype(float), read_json(Path(file).with_suffix('.json'))
-            self.u0, self.v0, self.step = (float(spec[k]) for k in ('u0', 'v0', 'step'))
-        except (OSError, ValueError, KeyError) as error:
-            raise WorkspaceError(f'terrain {file}: needs a .npy grid and a .json with u0, v0 and step ({error})') from None
-        if grid.ndim != 2 or min(grid.shape) < 2 or not np.isfinite(grid).any() or not self.step > 0:
-            raise WorkspaceError(f'terrain {file}: not a grid of heights')
-        self.middle = float(np.nanmedian(grid[np.isfinite(grid)]))
-        self.grid = np.where(np.isfinite(grid), grid, self.middle)
-
-    def at(self, u, v):
-        rows, cols = self.grid.shape
-        x = np.clip((np.asarray(u, float) - self.u0) / self.step, 0, cols - 1.000001)
-        y = np.clip((np.asarray(v, float) - self.v0) / self.step, 0, rows - 1.000001)
-        i, j = y.astype(int), x.astype(int)
-        a, b, g = x - j, y - i, self.grid
-        return (g[i, j] * (1 - a) + g[i, j + 1] * a) * (1 - b) + (g[i + 1, j] * (1 - a) + g[i + 1, j + 1] * a) * b - self.middle
-
-
-class Site:
-    """Everything of a workspace that can be drawn, in u, v."""
-
-    def __init__(self, ws):
-        self.ws, self.frame = ws, ws.frame
-        self.pavement = [(p.get('kind') or 'other', str(p.get('name') or ''), [self.uv(r) for r in rings])
-                         for p, kind, c in ws.features('pavement') for rings in polygons(kind, c)]
-        self.lines = []
-        for p, kind, c in ws.features('lines'):
-            for part in {'LineString': [c], 'MultiLineString': c}.get(kind, []):
-                self.lines.append((p.get('kind') or 'other', str(p.get('name') or ''), self.uv(part)))
-        self.runways = [r for r in map(self._runway, ws.rows('layout', 'runways.csv')) if r]
-        self.lights = [(*ws.frame.uv(r['lat'], r['lon']), _light_color(r)) for r in ws.rows('layout', 'lights.csv')]
-        self.models = load_models(ws)
-        self.places = {m.key: self._place(m) for m in self.models}
-        plan = ws.path('lamps', 'plan.json')
-        self.plan = read_json(plan) if plan.is_file() else dict(attached=[], poles=[])
-        file = ws.airport.get('terrain')
-        self.terrain = Terrain(ws.path(file['file'] if isinstance(file, dict) else file)) if file else None
-        self.houses = self._footprints()
-
-    def uv(self, points):
-        return np.array([self.frame.uv(p[1], p[0]) for p in points]).reshape(-1, 2)
-
-    def _runway(self, row):
-        try:
-            a, b = (np.array(self.frame.uv(row[f'lat{k}'], row[f'lon{k}'])) for k in (1, 2))
-            return dict(name=str(row.get('name') or ''), a=a, b=b, width=float(row.get('width_m') or 30), surface=str(row.get('surface') or '').lower(),
-                        shift=[float(row.get(f'displaced{k}_m') or 0) for k in (1, 2)])
-        except (TypeError, ValueError, KeyError):
-            raise WorkspaceError(f'layout/runways.csv: runway "{row.get("name", "")}" has a cell that is not a number') from None
-
-    def _place(self, model):
-        """Where a model stands, and how far north at that place is turned clockwise from north of the drawing frame. That is nothing near the equator and
-        shows in the far north."""
-        e, n = self.frame.en(model.lat, model.lon)
-        e2, n2 = self.frame.en(*Frame(model.lat, model.lon).latlon(0, 100))
-        return np.array([e, n]), math.degrees(math.atan2(e2 - e, n2 - n))
-
-    def turned(self, key, east, north):
-        """Meters of a model's own axes as e, n of the airport."""
-        at, spin = self.places[key]
-        c, s = math.cos(math.radians(spin)), math.sin(math.radians(spin))
-        return at[0] + east * c + north * s, at[1] + north * c - east * s
-
-    def model_uv(self, model):
-        """Triangles of a model as u, v, z."""
-        u, v = self.frame.turn(*self.turned(model.key, model.tri[..., 0], model.tri[..., 1]))
-        return np.stack([u, v, model.tri[..., 2]], -1)
-
-    def model_boxes(self):
-        boxes = {}
-        for m in self.models:
-            t = self.model_uv(m)
-            boxes[m.key] = (*t[..., 0:2].min((0, 1)), *t[..., 0:2].max((0, 1)))
-        return boxes
-
-    def _footprints(self):
-        """Outlines of buildings that have no model yet."""
-        rings = [r[0] for k, _, r in self.pavement if k == 'building' and len(r[0]) > 2]
-        for file in sorted(self.ws.path('official').glob('*building*.geojson')):
-            for f in read_json(file).get('features', []):
-                g = f.get('geometry') or {}
-                rings += [self.uv(r[0]) for r in polygons(g.get('type'), g.get('coordinates')) if r and len(r[0]) > 2]
-        shapes = [shapely.Polygon(r).buffer(0) for r in rings]
-        models = [shapely.box(*b) for b in self.model_boxes().values()]
-        tree, kept = shapely.STRtree(models), []
-        for s in shapes:
-            if s.area < 12 or any(models[i].intersection(s).area > .3 * s.area for i in tree.query(s)) or any(k.intersects(s.centroid) for k in kept):
-                continue
-            kept.append(s)
-        return [np.array(p.exterior.coords) for s in kept for p in getattr(s, 'geoms', [s])]
-
-    def box(self, far=2500.):
-        """Extent of what is there: u0, v0, u1, v1. Single things very far away, as an approach light with a typing error, do not count."""
-        points = [r for k, _, rings in self.pavement if k not in ('road', 'grass') for r in rings]
-        points += [np.array([r['a'], r['b']]) + d for r in self.runways for d in (-r['width'] / 2, r['width'] / 2)]
-        points += [np.reshape(b, (2, 2)) for b in self.model_boxes().values()]
-        core = np.concatenate(points) if points else np.array([[-400., -300.], [400., 300.]])
-        low, high = core.min(0), core.max(0)
-        rest = [p for p in [(u, v) for u, v, _ in self.lights] + [(a['u'], a['v']) for a in areas_of(load_progress(self.ws))]
-                if np.all(np.array(p) > low - far) and np.all(np.array(p) < high + far)]
-        if rest:
-            low, high = np.minimum(low, np.min(rest, 0)), np.maximum(high, np.max(rest, 0))
-        return (*map(float, low), *map(float, high))
-
-    def ground(self, u, v):
-        """Terrain height at a place, 0 without terrain."""
-        return self.terrain.at(u, v) if self.terrain else np.zeros(np.shape(u))
-
-
-def _light_color(row):
-    text = (row.get('color') or '').lower()
-    for name in LIGHTS:
-        if name in text:
-            return name
-    return 'yellow' if 'amber' in text or 'orange' in text or row.get('kind') == 'guard light' else {'threshold': 'green', 'end': 'red', 'runway edge': 'white',
-                                                                                                    'approach': 'white', 'papi': 'white'}.get(row.get('kind'), 'blue')
-
-
-def load_progress(ws):
-    """state.json, or an empty one: the map has to work on the first day."""
-    file = ws.path('state.json')
-    state = read_json(file) if file.is_file() else {}
-    return dict(areas=state.get('areas') or [], layers=state.get('layers') or [dict(id=i, name=n, step=0) for i, n in LAYERS], sprints=state.get('sprints') or {})
-
-
-def areas_of(state):
-    return [a for a in state['areas'] if isinstance(a.get('u'), (int, float)) and isinstance(a.get('v'), (int, float))]
-
-
-# ---------------------------------------------------------------- the ground, for map and scene
-
-class Canvas:
-    """A picture of a piece of ground: u0 is its left edge, v1 its top edge, scale is pixels for each meter."""
-
-    def __init__(self, u0, v1, scale, size, color=GRASS):
-        self.u0, self.v1, self.scale, self.image = u0, v1, scale, Image.new('RGB', size, color)
-        self.draw = ImageDraw.Draw(self.image)
-
-    def px(self, points):
-        p = np.asarray(points, float).reshape(-1, 2)
-        return list(map(tuple, np.c_[(p[:, 0] - self.u0) * self.scale, (self.v1 - p[:, 1]) * self.scale].tolist()))
-
-    def line(self, points, color, meters, least=1):
-        if len(points) > 1:
-            self.draw.line(self.px(points), fill=color, width=max(least, round(meters * self.scale)), joint='curve')
-
-    def fill(self, rings, color):
-        """A polygon; the inside of its holes is left alone."""
-        outer = self.px(rings[0])
-        if len(outer) < 3:
-            return
-        if len(rings) == 1:
-            self.draw.polygon(outer, fill=color)
-            return
-        x, y = zip(*outer)
-        x0, y0, x1, y1 = max(0, int(min(x))), max(0, int(min(y))), min(self.image.width, int(max(x)) + 2), min(self.image.height, int(max(y)) + 2)
-        if x1 <= x0 or y1 <= y0:
-            return
-        mask = Image.new('L', (x1 - x0, y1 - y0))
-        d = ImageDraw.Draw(mask)
-        for k, ring in enumerate(rings):
-            if len(ring) > 2:
-                d.polygon([(a - x0, b - y0) for a, b in self.px(ring)], fill=0 if k else 255)
-        self.image.paste(color, (x0, y0), mask)
-
-    def dashes(self, points, color, meters, on, off, least=1):
-        for a, b in zip(points[:-1], points[1:]):
-            a, b = np.array(a), np.array(b)
-            length = float(np.hypot(*(b - a)))
-            for start in np.arange(0, length, on + off) if length else ():
-                self.line([a + (b - a) * start / length, a + (b - a) * min(start + on, length) / length], color, meters, least)
-
-
-def _contours(canvas, terrain):
-    """Height as a light tint with contour lines."""
-    step = 4
-    w, h = canvas.image.width // step + 1, canvas.image.height // step + 1
-    u, v = np.meshgrid(canvas.u0 + np.arange(w) * step / canvas.scale, canvas.v1 - np.arange(h) * step / canvas.scale)
-    z = terrain.at(u, v)
-    low, high = np.percentile(z, (2, 98))
-    every = next((s for s in (1, 2, 5, 10, 20, 50, 100) if (high - low) / s <= 18), 200)
-    k = np.clip((z - low) / max(high - low, 4), 0, 1)[..., None]
-    tint = np.array((190, 203, 158)) * (1 - k) + np.array((216, 221, 184)) * k
-    band = np.floor(z / every).astype(int)
-    for size, color in ((1, (181, 191, 147)), (5, (160, 172, 126))):
-        b, edge = band // size, np.zeros(z.shape, bool)
-        edge[1:] |= b[1:] != b[:-1]
-        edge[:, 1:] |= b[:, 1:] != b[:, :-1]
-        tint[edge] = color
-    canvas.image.paste(Image.fromarray(tint.astype(np.uint8)).resize((w * step, h * step), Image.Resampling.BILINEAR), (0, 0))
-
-
-def _runway_outline(r):
-    d = (r['b'] - r['a']) / max(np.hypot(*(r['b'] - r['a'])), 1e-6)
-    s = np.array([-d[1], d[0]]) * r['width'] / 2
-    return np.array([r['a'] + s, r['b'] + s, r['b'] - s, r['a'] - s])
-
-
-def _soft(surface):
-    return next((color for word, color in SOFT_RUNWAYS.items() if word in surface), None)
-
-
-def _draw_pavement(canvas, site, ink):
-    order = {k: n for n, k in enumerate(('other', 'road', 'apron', 'taxiway', 'grass', 'runway'))}
-    shapes = sorted(((k if k in order else 'other', rings) for k, _, rings in site.pavement if k != 'building'), key=lambda x: order[x[0]])
-    shapes += [('runway', [_runway_outline(r)]) for r in site.runways if not _soft(r['surface'])]
-    for r in site.runways:
-        if _soft(r['surface']):
-            canvas.fill([_runway_outline(r)], _soft(r['surface']))
-            ring = _runway_outline(r)
-            canvas.dashes([*ring, ring[0]], INK, 1., 18, 12)
-    for kind, rings in shapes:                               # all outlines first: where two pavements meet the fill covers the line
-        if kind != 'grass':
-            for ring in rings:
-                canvas.line([*ring, *ring[:2]], INK, ink * (.55 if kind in ('road', 'other') else 1))
-    for kind, rings in shapes:
-        canvas.fill(rings, FILLS[kind])
-        if kind == 'apron':
-            _slabs(canvas, rings)
-        if kind == 'grass':
-            canvas.line([*rings[0], *rings[0][:2]], INK, ink / 2)
-
-
-def _slabs(canvas, rings, every=7.6):
-    """Joints of the concrete slabs, only as a drawing texture."""
-    if every * canvas.scale < 7:
-        return
-    (u0, v0), (u1, v1) = rings[0].min(0), rings[0].max(0)
-    shape = shapely.Polygon(rings[0], [r for r in rings[1:] if len(r) > 3]).buffer(0)
-    lines = [[(u, v0), (u, v1)] for u in np.arange(math.ceil(u0 / every) * every, u1, every)] + [[(u0, v), (u1, v)] for v in np.arange(math.ceil(v0 / every) * every, v1, every)]
-    if not lines or len(lines) > 4000:
-        return
-    for part in shapely.get_parts(shapely.intersection(shapely.linestrings(lines), shape)):
-        if part.geom_type == 'LineString' and not part.is_empty:
-            canvas.line(np.array(part.coords), (205, 198, 183), .12)
-
-
-def _draw_lines(canvas, site):
-    for kind, _, points in site.lines:
-        if kind == 'hold':
-            canvas.line(points, INK, 1.8)
-            canvas.dashes(points, (244, 196, 48), 1.1, 1.5, .9)
-        elif kind == 'taxi':
-            canvas.dashes(points, (206, 176, 110), .35, 6, 6)
-        else:
-            canvas.line(points, WHITE if kind == 'other' else YELLOW, .5)
-
-
-def _number(canvas, text, middle, up, high, fonts):
-    """A runway number painted on the ground, to be read by somebody who looks along `up`."""
-    lines = [''.join(c for c in text if c.isdigit()) or text, ''.join(c for c in text if not c.isdigit())] if any(c.isdigit() for c in text) else [text]
-    px = high * canvas.scale
-    if px < 4:
-        return
-    tile = Image.new('L', (round(px * 2.4), round(px * 2.6)))
-    d = ImageDraw.Draw(tile)
-    for k, part in enumerate(p for p in lines if p):
-        d.text((tile.width / 2, px * (.55 + 1.15 * k) + (px * .55 if len([p for p in lines if p]) == 1 else 0)), part, font=fonts.get(part, px), fill=255, anchor='mm')
-    tile = tile.rotate(math.degrees(math.atan2(-up[0], up[1])), expand=True, resample=Image.Resampling.BICUBIC)
-    (x, y), = canvas.px([middle])
-    canvas.image.paste(WHITE, (round(x - tile.width / 2), round(y - tile.height / 2)), tile)
-
-
-def _draw_runway_paint(canvas, r, fonts):
-    length, w = float(np.hypot(*(r['b'] - r['a']))), r['width']
-    if _soft(r['surface']) or length < 100:
-        return
-    d = (r['b'] - r['a']) / length
-    s = np.array([d[1], -d[0]])
-
-    def bar(a0, a1, b0, b1):
-        canvas.draw.polygon(canvas.px([r['a'] + d * a + s * b for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))]), fill=WHITE)
-    names, paved = [n.strip() for n in r['name'].replace('-', '/').split('/')], length > 900
-    near, far = r['shift'][0], length - r['shift'][1]
-    if paved:
-        for b in (-w / 2 + .6, w / 2 - 1.5):
-            bar(0, length, b, b + .9)
-    end = 85 if paved else 30
-    for k in np.arange(near + end + 30, far - end - 60, 61):
-        bar(k, k + 36.6, -.5, .5)
-    for start, sign, name, shift in ((near, 1, names[0], r['shift'][0]), (far, -1, names[1] if len(names) > 1 else '', r['shift'][1])):
-        if paved:
-            for b in np.linspace(3, w / 2 - 3, max(2, round(w / 7.5))):
-                for q in (-1, 1):
-                    bar(start + sign * 6, start + sign * 51, q * b - .9, q * b + .9)
-            if length > 1500:
-                for q in (-1, 1):
-                    bar(start + sign * 300, start + sign * 345, q * w * .2, q * w * .2 + q * min(6., w * .15))
-        if shift > 20:
-            bar(start - .5, start + .5, -w / 2, w / 2)
-            for k in np.arange(25, shift - 10, 45):          # arrows toward the threshold
-                tip, back = start - sign * k, start - sign * (k + 24)
-                bar(back, tip - sign * 8, -.5, .5)
-                canvas.draw.polygon(canvas.px([r['a'] + d * tip, *(r['a'] + d * (tip - sign * 10) + s * q for q in (-3, 3))]), fill=WHITE)
-        _number(canvas, name, r['a'] + d * (start + sign * end), d * sign, min(26., w * .62), fonts)
-
-
-def draw_ground(canvas, site, fonts, ink=1.3):
-    """Grass, pavement and paint, back to front."""
-    if site.terrain:
-        _contours(canvas, site.terrain)
-    _draw_pavement(canvas, site, ink)
-    _draw_lines(canvas, site)
-    for r in site.runways:
-        _draw_runway_paint(canvas, r, fonts)
-
-
-# ---------------------------------------------------------------- buildings from above
-
-def _shifted(mask, dx, dy):
-    """The mask moved by whole pixels, without coming back in on the other side."""
-    out, (h, w) = np.zeros_like(mask), mask.shape
-    if abs(dx) < w and abs(dy) < h:
-        out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = mask[max(0, -dy):h + min(0, -dy), max(0, -dx):w + min(0, -dx)]
-    return out
-
-
-def draw_model(canvas, tri, color):
-    """One building seen from above: three bands of light, outlines, and a short shadow."""
-    from blender.ink import grow, srgb
-    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    size = np.linalg.norm(normal, axis=1)
-    normal = normal / np.maximum(size, 1e-9)[:, None] * np.where(normal[:, 2] < 0, -1, 1)[:, None]
-    seen = (normal[:, 2] > .03) & (size > 1e-6) & (tri[..., 2].max(1) > -.2)
-    if not seen.any():
-        return
-    tri, normal, color = tri[seen], normal[seen], color[seen]
-    order = np.argsort(tri[..., 2].max(1) + tri[..., 2].mean(1) * .01, kind='stable')
-    tri, normal, color = tri[order], normal[order], color[order]
-    xy = np.array(canvas.px(tri[..., :2])).reshape(-1, 3, 2)
-    pad = round(14 * canvas.scale) + 4
-    x0, y0 = np.floor(xy.min((0, 1))).astype(int) - pad
-    w, h = np.ceil(xy.max((0, 1))).astype(int) + pad - (x0, y0)
-    if x0 > canvas.image.width or y0 > canvas.image.height or x0 + w < 0 or y0 + h < 0:
-        return
-    number = Image.new('I', (int(w), int(h)))
-    d = ImageDraw.Draw(number)
-    for k, corners in enumerate(xy - (x0, y0)):
-        d.polygon(list(map(tuple, corners.tolist())), fill=k + 1)
-    number = np.asarray(number)
-    hit, which = number > 0, np.maximum(number - 1, 0)
-    light = normal @ np.array([-.42, .62, .66])
-    face = np.clip(srgb(color) * .86 + .13, 0, 1) * np.where(light > .62, 1, np.where(light > .18, .87, .73))[:, None] * 255
-    height, plane = np.where(hit, tri[..., 2].mean(1)[which], 0.), (np.round(normal * 12) @ (1, 40, 1600) + np.round(color.sum(1) * 30) * 1e5)[which]
-    bold, thin = np.zeros_like(hit), np.zeros_like(hit)
-    for axis in (0, 1):
-        a, b = [slice(None)] * 2, [slice(None)] * 2
-        a[axis], b[axis] = slice(1, None), slice(None, -1)
-        a, b = tuple(a), tuple(b)
-        bold[a] |= (hit[a] != hit[b]) | (np.abs(height[a] - height[b]) > 2.2)
-        thin[a] |= (plane[a] != plane[b]) & hit[a] & hit[b]
-    bold, shade = grow(bold, max(0, round(.25 * canvas.scale))), np.zeros_like(hit)
-    for k in np.arange(1, 14, max(.6, 1.5 / canvas.scale)):  # the light comes from the upper left
-        shade |= _shifted(hit & (height > k), round(.42 * k * .6 * canvas.scale), round(.62 * k * .6 * canvas.scale))
-    box = (int(x0), int(y0), int(x0 + w), int(y0 + h))
-    out = np.asarray(canvas.image.crop(box)).astype(float)
-    out[shade] = out[shade] * .72 + np.array((60, 66, 60)) * .28
-    out[hit] = face[which[hit]]
-    out[thin & hit] = out[thin & hit] * .45 + np.array(INK) * .55
-    out[bold] = INK
-    canvas.image.paste(Image.fromarray(out.astype(np.uint8)), box[:2])
-
-
-def draw_buildings(canvas, site):
-    for ring in site.houses:                                 # no model yet: a pale outline with a broken edge
-        canvas.fill([ring], CREAM)
-        canvas.dashes([*ring, ring[0]], INK, .9, 5, 3)
-    for m in site.models:
-        draw_model(canvas, site.model_uv(m), m.color)
+STEP_FILLS = (CREAM, (250, 232, 176), (205, 230, 222), (150, 208, 202), (168, 214, 150))
+STEP_WORDS = ('Not started', 'Information in', 'Roughed in', 'In the simulator', 'Finished')
 
 
 # ---------------------------------------------------------------- the planning map
@@ -603,14 +126,16 @@ def _busy(page, site):
     """Where a card would hide something: pavement counts, runways and buildings count more."""
     k = page.scale / 5
     mask = Canvas(page.u0, page.v1, k, (181, math.ceil(page.map_h / 5) + 1), (0, 0, 0))
-    for kind, _, rings in site.pavement:
+    for kind, _, rings in site.pavement + site.outlines:
         if kind != 'grass':
             mask.draw.polygon(mask.px(rings[0]), fill=(60 if kind in ('road', 'other') else 130,) * 3) if len(rings[0]) > 2 else None
     for r in site.runways:
-        ring = _runway_outline(r)
+        ring = runway_outline(r)
         mask.draw.polygon(mask.px(ring), fill=(255,) * 3)
         mask.line([*ring, ring[0]], (255,) * 3, 0)
-    for u0, v0, u1, v1 in site.model_boxes().values():
+    for ring in site.houses:
+        mask.draw.polygon(mask.px(ring), fill=(150,) * 3)
+    for u0, v0, u1, v1 in site.model_boxes():
         mask.draw.polygon(mask.px([(u0, v0), (u1, v0), (u1, v1), (u0, v1)]), fill=(200,) * 3)
     return np.asarray(mask.image)[..., 0] / 255
 
@@ -619,8 +144,9 @@ def _draw_dots(canvas, page, site, k):
     """Airfield lights and lamps, never smaller than can be seen."""
     d = canvas.draw
     for a in site.plan['attached']:
-        if a['model'] in site.places:
-            (x, y), = canvas.px([site.frame.turn(*site.turned(a['model'], *a['at'][:2]))])
+        k_model = site.model_of(a)
+        if k_model is not None:
+            (x, y), = canvas.px([site.frame.turn(*site.turned(k_model, *a['at'][:2]))])
             r = max(.9 * canvas.scale, .45 * k)
             d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 214, 90), outline=INK)
     for p in site.plan['poles']:
@@ -636,7 +162,7 @@ def _draw_dots(canvas, page, site, k):
 def _draw_names(pen, page, site):
     """Taxiway letters, and name and size of each runway along it."""
     placed = []
-    named = [(n, r[0]) for k, n, r in site.pavement if k == 'taxiway' and 0 < len(n) <= 3]
+    named = [(n, r[0]) for k, n, r in site.pavement + site.outlines if k == 'taxiway' and 0 < len(n) <= 3]
     named = sorted(named, key=lambda x: -np.hypot(*np.ptp(x[1], 0))) or [(n, p) for k, n, p in site.lines if k in ('center', 'taxi') and 0 < len(n) <= 3]
     for name, ring in named:
         if len(ring) < 2:
@@ -653,7 +179,7 @@ def _draw_names(pen, page, site):
         angle = (angle + 90) % 180 - 90 if abs((angle + 90) % 180) > 1 else 90
         across, size = np.array([-(b - a)[1], (b - a)[0]]) / max(np.hypot(*(b - a)), 1), r['width'] * page.scale
         text = f"{r['name']}   {np.hypot(*(r['b'] - r['a'])):,.0f} x {r['width']:,.0f} m"
-        inside = size > 9 and not _soft(r['surface'])
+        inside = size > 9 and not soft_color(r['surface'])
         at = a + (b - a) * .6 + (0 if inside else across * (size / 2 + 10))
         pen.chip(*at, text, min(size * .62, 11) if inside else 8.5, FILLS['runway'] if inside else CREAM, WHITE if inside else TEXT, None if inside else INK, angle)
 
@@ -725,14 +251,20 @@ def _draw_foot(pen, page, site):
                 pen.text(x + pen.width(text, size) + 9, y + 1, *pen.fit(remark, 11.5, room - 9, .8), SOFT)
             pips(pen, right - 179, y - 8, step, begun, 41, 5, 16)
     pen.text(28, page.height - 50, *pen.fit(counts(site), 14, 844))
-    pen.text(28, page.height - 25, *pen.fit('Dashed outlines have no model yet. Drawn from the project files, not for navigation.' if site.houses else
-                                            'Drawn from the project files, not for navigation.', 11, 844), SOFT)
+    pen.text(28, page.height - 25, *pen.fit(_remark(site), 11, 844), SOFT)
+
+
+def _remark(site):
+    """The small print: what the broken lines are, whom to credit, and what the map is not."""
+    dashed = ' and '.join(w for w, there in (('pavement not checked yet', site.outlines), ('buildings without a model', site.houses)) if there)
+    credit = ' Map data © OpenStreetMap contributors.' if site.uses_open_map() else ''
+    return (f'Broken outlines: {dashed}.' if dashed else 'Drawn from the project files.') + credit + ' Not for navigation.'
 
 
 def counts(site):
     """What is in the workspace, in one line."""
     lamps = len(site.plan['attached']) + sum(len(p['heads']) for p in site.plan['poles'])
-    found = ((len(site.runways), 'runway'), (len({n for k, n, _ in site.pavement if k == 'taxiway' and n}), 'named taxiway'), (len(site.models), 'building model'),
+    found = ((len(site.runways), 'runway'), (len({n for k, n, _ in site.pavement if k == 'taxiway' and n}), 'named taxiway'), (len(site.outlines), 'pavement outline'), (len(site.models), 'building model'),
              (len(site.houses), 'building without a model'), (len(site.lights), 'airfield light'), (lamps, 'lamp'))
     words = [f'{n:,} {w}' if n == 1 else f'{n:,} {"buildings without a model" if "without" in w else w + "s"}' for n, w in found if n]
     return ', '.join(words) or 'Nothing in the layout yet'
@@ -791,13 +323,16 @@ def area_box(site, name):
     """The buildings of an area: those of the group with its id, otherwise those near its place."""
     areas = {a['id']: a for a in load_progress(site.ws)['areas']}
     boxes = site.model_boxes()
-    groups = {k.split('/')[0] for k in boxes}
+    groups = {m.group for m in site.models}
     if name not in areas and name not in groups:
         raise WorkspaceError(f'there is no area or building group "{name}". There are: {", ".join(sorted({*areas, *groups})) or "none"}')
-    mine = [b for k, b in boxes.items() if k.split('/')[0] == name]
+    mine = [b for m, b in zip(site.models, boxes) if m.group == name]
     if not mine:
-        u, v = float(areas[name].get('u') or 0), float(areas[name].get('v') or 0)
-        mine = [b for b in boxes.values() if math.hypot((b[0] + b[2]) / 2 - u, (b[1] + b[3]) / 2 - v) < 200] or [(u - 80, v - 80, u + 80, v + 80)]
+        placed = {a['id']: a for a in areas_of(dict(areas=areas.values()))}
+        if name not in placed:
+            raise WorkspaceError(f'area "{name}" has no u and v in state.json')
+        u, v = float(placed[name]['u']), float(placed[name]['v'])
+        mine = [b for b in boxes if math.hypot((b[0] + b[2]) / 2 - u, (b[1] + b[3]) / 2 - v) < 200] or [(u - 80, v - 80, u + 80, v + 80)]
     low, high = np.min(mine, 0), np.max(mine, 0)
     return float(low[0]), float(low[1]), float(high[2]), float(high[3])
 
@@ -836,7 +371,7 @@ def cut_sides(box, step, height):
     return np.concatenate(triangles), np.concatenate(colors), base
 
 
-def fit_camera(points, azimuth, rise, angle, aspect, fill=(.94, .84), shift=0.):
+def fit_camera(points, azimuth, rise, angle, aspect, fill=(.94, .84), shift=0., rounds=80):
     """Eye and target of a camera that stands at a compass direction from the points and sees all of them. angle is its width of view in radians."""
     a, r = math.radians(azimuth), math.radians(rise)
     back = np.array([math.sin(a) * math.cos(r), math.cos(a) * math.cos(r), math.sin(r)])
@@ -845,7 +380,7 @@ def fit_camera(points, azimuth, rise, angle, aspect, fill=(.94, .84), shift=0.):
     half = math.tan(angle / 2)
     middle = (points.min(0) + points.max(0)) / 2
     far = np.linalg.norm(np.ptp(points, 0)) / half
-    for _ in range(80):
+    for _ in range(rounds):
         rel = points - (middle + back * far)
         depth = np.maximum(-(rel @ back), 1e-3)
         x, y = (rel @ right) / depth / half, (rel @ up) / depth / (half / aspect)
@@ -854,28 +389,50 @@ def fit_camera(points, azimuth, rise, angle, aspect, fill=(.94, .84), shift=0.):
     return middle + back * far, middle, right
 
 
-def _height_share(points, eye, target, angle, aspect):
-    """How much of the height of the picture the points take."""
+def project(points, eye, target, angle, aspect):
+    """Where the camera sees places: x and y from -1 to 1 across the picture."""
     back = (eye - target) / np.linalg.norm(eye - target)
     right = np.array([-back[1], back[0], 0.]) / np.hypot(*back[:2])
-    rel = points - eye
-    return float(np.ptp(rel @ np.cross(back, right) / -(rel @ back))) / 2 / (math.tan(angle / 2) / aspect)
+    rel, half = points - eye, math.tan(angle / 2)
+    depth = -(rel @ back)
+    return np.c_[rel @ right / depth / half, rel @ np.cross(back, right) / depth / (half / aspect)]
+
+
+def frame_block(corners, azimuths, angle, aspect, title):
+    """The camera that shows the block of ground as large as it can without touching the title. title is its box, x0, y0, x1, y1, from -1 to 1.
+
+    A long thin block is looked at from higher up, but not for a little gain: from high up the buildings lose their walls.
+    """
+    best, keep = None, shapely.box(*title)
+    for azimuth in azimuths:
+        for rise in (30, 36, 42, 48, 54):
+            for shift in (0., .06, .12, .2):
+                for fill in (.95, .88, .8, .72, .64):
+                    eye, target, right = fit_camera(corners, azimuth, rise, angle, aspect, (.95, min(fill, .95 - shift)), shift, 30)
+                    hull = shapely.MultiPoint(project(corners, eye, target, angle, aspect)).convex_hull
+                    if np.abs(hull.bounds).max() > .98 or hull.intersects(keep):
+                        continue
+                    score = hull.area * (1 - .008 * (rise - 30))
+                    if best is None or score > best[0]:
+                        best = (score, eye, target, right)
+                    break                                    # smaller fills of the same view can only be worse
+    return best[1:] if best else fit_camera(corners, azimuths[0], 36, angle, aspect, (.9, .7), .15)
 
 
 class SceneJob:
     """Turns a site into the job file and the arrays for tools/blender/scene.py. There x is east, y north and z up."""
 
-    def __init__(self, site, folder, size, fonts, area=None, azimuth=None, engine='auto'):
+    def __init__(self, site, folder, size, fonts, area=None, azimuth=None, engine='auto', trees=True):
+        self.trees, self.caption = trees, None
         self.site, self.folder, self.size, self.fonts, self.arrays = site, folder, size, fonts, {}
         self.rise, self.azimuth, self.area = self._ground_offset(), azimuth, area
-        whole = site.box()
-        self.whole = _grow_box(whole, max(120., .06 * max(whole[2] - whole[0], whole[3] - whole[1])))
+        self.whole = _grow_box(site.box(lights=False), 70.)
         self.focus = area_box(site, area) if area else None
         self.near = _grow_box(self.focus, max(70., .3 * max(self.focus[2] - self.focus[0], self.focus[3] - self.focus[1]))) if area else self.whole
-        for b in site.model_boxes().values():                # a building at the edge of the block comes onto it whole
+        for b in site.model_boxes():                # a building at the edge of the block comes onto it whole
             if area and b[0] < self.near[2] and b[2] > self.near[0] and b[1] < self.near[3] and b[3] > self.near[1]:
                 self.near = (min(self.near[0], b[0] - 8), min(self.near[1], b[1] - 8), max(self.near[2], b[2] + 8), max(self.near[3], b[3] + 8))
-        self.job = dict(buildings=[], grounds=[], lamps=[], poles=[], airfield=[], views={}, catalog=list(load_catalog(site.ws).values()), engine=engine,
+        self.job = dict(buildings=[], grounds=[], lamps=[], poles=[], airfield=[], filler=[], views={}, catalog=list(load_catalog(site.ws).values()), engine=engine,
                         grass=[(c / 255) ** 2.2 * .5 for c in GRASS])
 
     def height(self, u, v):
@@ -891,7 +448,7 @@ class SceneJob:
         s = self.site
         if not s.terrain:
             return None
-        pairs = [float(m.grade) - float(s.terrain.at(*s.frame.turn(*s.places[m.key][0]))) for m in s.models if m.grade is not None]
+        pairs = [float(m.grade) - float(s.terrain.at(*s.frame.turn(*s.places[k][0]))) for k, m in enumerate(s.models) if m.grade is not None]
         return float(np.median(pairs)) if pairs else 0.
 
     def _xyz(self, points):
@@ -907,7 +464,7 @@ class SceneJob:
             scale = min(12., 8000 / size)
             canvas = Canvas(box[0], box[3], scale, (round((box[2] - box[0]) * scale), round((box[3] - box[1]) * scale)))
             draw_ground(canvas, self.site, self.fonts, ink=1.3 if name == 'wide' or not self.area else .5)
-            for ring in self.site.houses:
+            for ring in self.site.houses if name == 'wide' else ():      # on the near piece they stand as blocks
                 canvas.fill([ring], (236, 229, 214))
                 canvas.line([*ring, *ring[:2]], (110, 104, 92), .5)
             picture = self.folder / f'{name}.jpg'
@@ -923,7 +480,7 @@ class SceneJob:
     def add_buildings(self):
         lit, far = [str(x) for x in self.site.ws.airport.get('lit_rooms') or []], []
         for k, m in enumerate(self.site.models):
-            (e, n), spin = self.site.places[m.key]
+            (e, n), spin = self.site.places[k]
             ground = float(self.height(*self.site.frame.turn(e, n)))
             z = ground if self.rise is None or m.grade is None else float(m.grade) - self.rise
             far += [m.key] if abs(z - ground) > 4 else []
@@ -932,6 +489,23 @@ class SceneJob:
                                               lit=any(m.key == x or m.key.startswith(x.rstrip('/') + '/') for x in lit)))
         if far:
             print('more than 4 m above or below the terrain, check grade_m:', ', '.join(far[:10]))
+
+    def add_filler(self, views):
+        """Blocks for outlines without a model, by day and by night; trees only by day, where the caption can say that they are invented."""
+        def put(name, array, triangles, colors, seen):
+            if len(triangles):
+                self.arrays[array] = np.c_[self._xyz(triangles).reshape(-1, 9), colors].astype(np.float32)
+                self.job['filler'].append(dict(name=name, array=array, views=seen))
+        put('Plain blocks', 'blocks', *filler.blocks(self.site.houses, self.near, self.height), 'day night')
+        if self.trees and 'day' in views:
+            for k, (triangles, colors) in enumerate(filler.trees(filler.scatter(self.site, self.near), self.height)):
+                put(f'Invented trees group {k + 1}', f'trees_{k}', triangles, colors, 'day')
+
+    def invented(self):
+        """What the caption has to own up to, and whom it has to credit."""
+        names = ' '.join(f['array'] for f in self.job['filler'])
+        return ' · '.join(w for w, there in (('trees are invented', 'trees' in names), ('heights of plain blocks are guesses', 'blocks' in names),
+                                            ('map data © OpenStreetMap contributors', self.site.uses_open_map())) if there)
 
     def _lamp(self, lamp, at, facing, spin, views):
         """One head. Its directions are true at its own place; spin brings them to the airport's axes."""
@@ -943,15 +517,15 @@ class SceneJob:
                                      views=views))
 
     def add_lamps(self):
-        floor = {b['name']: b for b in self.job['buildings']}
         shapes = {k['id']: k['shape'] for k in self.job['catalog']}
         lost = 0
         for a in self.site.plan['attached']:
-            if a['model'] not in floor or a['fixture'] not in shapes:
+            k = self.site.model_of(a)
+            if k is None or a['fixture'] not in shapes:
                 lost += 1
                 continue
-            house = floor[a['model']]
-            e, n = self.site.turned(a['model'], *a['at'][:2])
+            house = self.job['buildings'][k]                 # one for each placement, in the order of the models
+            e, n = self.site.turned(k, *a['at'][:2])
             facing = math.degrees(math.atan2(*a['out'])) if a.get('out') else a['heading']
             self._lamp(a, (e, n, house['at'][2] + a['at'][2]), facing, house['spin'], house['views'])
             if a['mount'] == 'deck':
@@ -989,7 +563,8 @@ class SceneJob:
             up = s.frame.up
             tall = self.near[3] - self.near[1] > self.near[2] - self.near[0]
             return up + (75 if tall else 165) - (30 if view == 'night' else 0)
-        mine = [a for a in s.plan['attached'] if a.get('out') and self._inside(s.frame.turn(*s.turned(a['model'], *a['at'][:2])))] if s.plan['attached'] else []
+        hung = [(a, s.model_of(a)) for a in s.plan['attached'] if a.get('out')]
+        mine = [a for a, k in hung if k is not None and self._inside(s.frame.turn(*s.turned(k, *a['at'][:2])))]
         total = np.sum([np.array(a['out']) * math.sqrt(max(a['candela'], 1)) for a in mine], 0) if mine else np.zeros(2)
         if np.hypot(*total) < .15 * sum(math.sqrt(max(a['candela'], 1)) for a in mine) or not mine:
             total = np.array(s.frame.unturn(*self._to_pavement()))
@@ -998,7 +573,7 @@ class SceneJob:
     def _to_pavement(self):
         """From the middle of the area to the nearest apron, or else the nearest runway."""
         middle = shapely.Point((self.focus[0] + self.focus[2]) / 2, (self.focus[1] + self.focus[3]) / 2)
-        for shapes in ([shapely.Polygon(r[0]).buffer(0) for k, _, r in self.site.pavement if k == 'apron' and len(r[0]) > 3],
+        for shapes in ([shapely.Polygon(r[0]).buffer(0) for k, _, r in self.site.pavement + self.site.outlines if k == 'apron' and len(r[0]) > 3],
                        [shapely.LineString([r['a'], r['b']]) for r in self.site.runways]):
             away = [s for s in shapes if s.distance(middle) > 1]
             if away:
@@ -1009,37 +584,41 @@ class SceneJob:
     def _inside(self, p):
         return self.focus[0] - 5 < p[0] < self.focus[2] + 5 and self.focus[1] - 5 < p[1] < self.focus[3] + 5
 
-    def _top(self):
-        return max([b['at'][2] + float(m.high[2]) for b, m in zip(self.job['buildings'], self.site.models) if self.area is None or self._inside_model(m)], default=6.)
+    def _floor(self, box):
+        """Lowest and highest ground in a box."""
+        z = self.height(*np.meshgrid(np.linspace(box[0], box[2], 40), np.linspace(box[1], box[3], 40)))
+        return float(z.min()), float(z.max())
 
-    def _inside_model(self, m):
-        return self._inside(self.site.frame.turn(*self.site.places[m.key][0]))
+    def _top(self, box):
+        """The highest roof in a box, or a little above its ground."""
+        tops = [b['at'][2] + float(m.high[2]) for b, m, (u0, v0, u1, v1) in zip(self.job['buildings'], self.site.models, self.site.model_boxes())
+                if u0 < box[2] and u1 > box[0] and v0 < box[3] and v1 > box[1]]
+        return max(tops, default=self._floor(box)[0] + 6)
 
     def add_view(self, view):
         azimuth = self.azimuth if self.azimuth is not None else self.default_azimuth(view)
-        aspect, top = self.size[0] / self.size[1], self._top()
+        # The whole airport may be seen from a little to either side of square, whichever leaves room for the title.
+        azimuths = [azimuth, azimuth + 30] if self.azimuth is None and not self.area else [azimuth]
+        aspect = self.size[0] / self.size[1]
         if view == 'day':
             box, low, angle = self.near, self.base, .42
-            corners = self._corners(box, low, top)
-            for rise in (30, 35, 40, 45, 50):                # a long thin block is looked at from higher up, so that it fills the picture
-                eye, target, right = fit_camera(corners, azimuth, rise, angle, aspect, (.93, .80), .09)
-                if _height_share(corners, eye, target, angle, aspect) > .62:
-                    break
+            top = max(self._floor(box)[1], self._top(box))
+            eye, target, right = frame_block(self._corners(box, low, top), azimuths, angle, aspect, self.caption.box(self.fonts, aspect))
             toward_eye = (eye - target) * (1, 1, 0)
             sun = right * SUN[0] + toward_eye / np.linalg.norm(toward_eye) * SUN[1] + np.array([0, 0, SUN[2]])
             more = dict(layers=str(self.folder / 'day.npz'), size=[self.size[0] * 2, self.size[1] * 2], sun=(sun / np.linalg.norm(sun)).tolist())
         else:
             box = self.focus or self._busiest()
-            angle = .85
-            eye, target, _ = fit_camera(self._corners(_grow_box(box, 12), 0., top), azimuth, 15 if self.area else 11, angle, aspect, (.92, .62), -.04)
+            angle, low, top = .85, self._floor(box)[0], self._top(box)     # from the ground that is there, which may be far above or below 0
+            eye, target, _ = fit_camera(self._corners(_grow_box(box, 12), low, top), azimuth, 15 if self.area else 11, angle, aspect, (.92, .62), -.04)
             more = dict(picture=str(self.folder / 'night-raw.png'), size=list(self.size))
         self.job['views'][view] = dict(eye=eye.tolist(), target=target.tolist(), angle=angle, **more)
         pixel = float(np.linalg.norm(eye - target)) * 2 * math.tan(angle / 2) / self.size[0]
-        self.job['light_size'] = max(self.job.get('light_size', 0), float(np.clip(pixel * .6, .2, 2.5)))
+        self.job['light_size'] = float(np.clip(pixel * .6, .2, 2.5))      # night comes last and decides, because there they matter
 
     def _busiest(self, reach=450.):
         """The night is where the buildings are: the box of those around the one with the most neighbors."""
-        boxes = np.array(list(self.site.model_boxes().values()))
+        boxes = np.array(self.site.model_boxes())
         if not len(boxes):
             return self.site.box()
         middle = (boxes[:, :2] + boxes[:, 2:]) / 2
@@ -1053,8 +632,10 @@ class SceneJob:
     def write(self, views, save=None):
         self.add_ground(views)
         self.add_buildings()
+        self.add_filler(views)
         self.add_lamps()
         self.add_airfield()
+        self.caption = Caption(self)
         for view in views:
             self.add_view(view)
         self.job.update(arrays=str(self.folder / 'scene.npz'), save=str(save) if save else None)
@@ -1063,15 +644,37 @@ class SceneJob:
         return self.folder / 'job.json'
 
 
-def finish_day(layers, sun, size, title, line, target, fonts, fine):
-    """Draw the cartoon from the layers, with the name in the corner."""
+class Caption:
+    """Name, date and small print in the upper left corner of the day picture, in points, 900 to its width."""
+
+    def __init__(self, job):
+        airport, day = job.site.ws.airport, date.today()
+        area = next((a.get('name') for a in load_progress(job.site.ws)['areas'] if a['id'] == job.area), None) or job.area
+        line = f'{airport["ident"]} · {day.day} {day:%b %Y}'
+        note = job.invented()
+        self.lines = [(area or airport['name'], 38, 52), (f'{airport["name"]} · {line}' if area else line, 15, 76), (note[:1].upper() + note[1:], 9.5, 94)]
+
+    def _fitted(self, pen):
+        for text, size, y in self.lines:
+            yield *pen.fit(text, size, 560, .5), y
+
+    def box(self, fonts, aspect):
+        """Its place in the picture, from -1 to 1, with some room around it."""
+        pen = Pen(Image.new('RGB', (1, 1)), 2, fonts)
+        wide = max(pen.width(text, size) for text, size, _ in self._fitted(pen)) + 32 + 14
+        return -1, 1 - 2 * 108 * aspect / 900, 2 * wide / 900 - 1, 1
+
+    def draw(self, pen):
+        for n, (text, size, y) in enumerate(self._fitted(pen)):
+            pen.text(32, y - size * .35, text, size, SOFT if n else TEXT)
+
+
+def finish_day(view, size, caption, target, fonts, fine):
+    """Draw the cartoon from the layers, with the caption in the corner."""
     from blender import ink
-    with np.load(layers) as found:
-        picture = Image.fromarray(ink.draw({k: found[k] for k in found.files}, np.array(sun), size[0], fine)).resize(size, Image.Resampling.LANCZOS)
-    pen = Pen(picture, size[0] / 900, fonts)
-    text, big = pen.fit(title, 38, 620, .5)
-    pen.text(32, 36, text, big)
-    pen.text(33, 36 + big * .5 + 17, *pen.fit(line, 15, 600), SOFT)
+    with np.load(view['layers']) as found:
+        picture = Image.fromarray(ink.draw({k: found[k] for k in found.files}, np.array(view['sun']), size[0], fine)).resize(size, Image.Resampling.LANCZOS)
+    caption.draw(Pen(picture, size[0] / 900, fonts))
     picture.save(target)
 
 
@@ -1092,6 +695,7 @@ def add_scene(p):
     p.add_argument('--area', metavar='ID', help='one area or building group (default: the whole airport)')
     p.add_argument('--from', dest='azimuth', type=float, metavar='AZIMUTH', help='true direction in which the camera stands, 180 is south (default: the best side)')
     p.add_argument('--size', default='1920x1080', metavar='WxH', help='default 1920x1080')
+    p.add_argument('--no-trees', action='store_true', help='day: leave out the trees, which are invented')
     p.add_argument('--save', metavar='FILE.blend', help='also save the scene, to open and edit it')
     p.add_argument('--engine', choices=('auto', 'cycles'), default='auto', help='night: cycles works without a graphics card, but is slow')
     add_option(p)
@@ -1124,23 +728,20 @@ def _run_blender(args, job, folder):
 def run_scene(args):
     from blender.launch import find_blender
     ws, size, fonts = Workspace(args.ws), _size(args.size), Fonts(args.font)
-    args.blender = find_blender(args.blender)                # before the long work
+    args.blender = find_blender(args.blender, ws.root)                # before the long work
     save = Path(args.save).resolve() if args.save else None
     if save and save.suffix != '.blend':
         raise WorkspaceError('--save needs a name that ends in .blend')
     if save:
         save.parent.mkdir(parents=True, exist_ok=True)
     views, folder = ['day', 'night'] if args.view == 'both' else [args.view], ws.out('scene/job.json').parent
-    job = SceneJob(Site(ws), folder, size, fonts, args.area, args.azimuth, args.engine)
+    job = SceneJob(Site(ws), folder, size, fonts, args.area, args.azimuth, args.engine, not args.no_trees)
     said = _run_blender(args, job.write(views, save), folder)
     if 'night' in views and not any('EEVEE' in s for s in said):
         print('night was rendered with Cycles on the processor, because EEVEE is not available here' if args.engine == 'auto' else 'night was rendered with Cycles')
     name = f'scene-{args.area}' if args.area else 'scene'
     if 'day' in views:
-        area = next((a.get('name') for a in load_progress(ws)['areas'] if a['id'] == args.area), args.area)
-        line = f'{ws.airport["ident"]} · {date.today().day} {date.today():%b %Y}'
-        finish_day(job.job['views']['day']['layers'], job.job['views']['day']['sun'], size, area or ws.airport['name'], f'{ws.airport["name"]} · {line}' if area else line,
-                   ws.out(name + '-day.png'), fonts, fine=not area)
+        finish_day(job.job['views']['day'], size, job.caption, ws.out(name + '-day.png'), fonts, fine=not args.area)
         Path(job.job['views']['day']['layers']).unlink()     # some hundred MB
         print('wrote', ws.out(name + '-day.png'))
     if 'night' in views:
