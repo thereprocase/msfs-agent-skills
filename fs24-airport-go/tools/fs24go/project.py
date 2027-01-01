@@ -73,9 +73,8 @@ def run_new(args):
         raise WorkspaceError(f'ident "{args.ident}": use 2 to 8 letters, digits or hyphens')
     if not args.name.strip():
         raise WorkspaceError('--name is empty')
-    # The local frame divides by the cosine of the latitude, so the poles themselves are out.
-    if not (math.isfinite(args.lat) and -89 <= args.lat <= 89):
-        raise WorkspaceError(f'--lat {args.lat}: must be between -89 and 89')
+    if not (math.isfinite(args.lat) and -90 <= args.lat <= 90):
+        raise WorkspaceError(f'--lat {args.lat}: must be between -90 and 90')
     if not (math.isfinite(args.lon) and -180 <= args.lon <= 180):
         raise WorkspaceError(f'--lon {args.lon}: must be between -180 and 180')
     if not math.isfinite(args.up):

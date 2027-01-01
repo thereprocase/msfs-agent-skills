@@ -13,7 +13,7 @@ layout/               the ground: runways.csv, pavement.geojson, lines.geojson, 
 layout/walk-grid.json keeps the names of the squares the same from one day to the next
 official/             outlines of others for comparison, same GeoJSON form
 buildings/GROUP/      placements.json and one .glb for each building
-lamps/                lamps.csv, catalog.csv, plan.json
+lamps/                lamps.csv, catalog.csv, plan.json, left-out.csv; styles.json and rows.json if you need them
 out/                  everything the tools draw; can be made again
 local/                private notes, never published (git-ignored)
 references/           pictures and documents, never published (git-ignored)
@@ -40,6 +40,8 @@ references/           pictures and documents, never published (git-ignored)
 - **The layout lives on the base picture, without a shift.** The simulator prints that picture at its own coordinates, and your pavement has to cover it. The tools line the other pictures up
   with it by the difference of the shifts. Only runway ends come from the survey; an offset under 1 m hides under the runway's own edge.
 - `light_presets` (optional): which LightPreset each color or kind uses, for example `{"blue": "MY_BLUE", "guard light": "MY_GUARD"}`.
+- `lit_rooms` (optional): `["GROUP" or "GROUP/building"]`, buildings with light behind the glass at night.
+- `terrain` (optional): `{"file": "x.npy"}`, a grid of heights in meters, rows along `v`, columns along `u`, with `x.json` beside it: `u0`, `v0`, `step`.
 - `private_words`: names and words that `scan` must find. Better in `local/private.txt`, one on each line.
 
 ## state.json
@@ -101,3 +103,9 @@ glTF axes: x east, y up, z south at `heading_true` 0; origin on the ground. Name
 
 Written by `lamps-plan`, read by `scene` and by your package step: `{"attached": [...], "poles": [...]}`. Each lamp has `id, fixture, candela, cone, kelvin, heading, tilt, how`. Attached ones have `model`
 ("GROUP/building"), `mount` (wall, ceiling, deck, top), `at` [east, north, up] in meters from the model origin and, on walls, `out` [east, north]. Poles have `lat, lon, height, heads`.
+
+**Before you put lamps into a model:** `at` and `out` are true east and north at the model's own place, after `heading_true`. Turn them back by `heading_true` first, because the simulator
+turns the whole model again. Other keys: `more` (further beams of the same lamp), `base` (height of the deck a pole stands on), `moved` and `lowered` (how far the tool shifted it), `note`.
+
+`lamps/styles.json` chooses the likely lamps of each group; `lamps/rows.json` adds rows along chosen walls. Their formats are in the docstrings of `load_styles` and `load_line_rows` in
+`tools/fs24go/lamps.py`. Every row of `lamps.csv` ends in `plan.json` or, with a reason, in `left-out.csv`.
