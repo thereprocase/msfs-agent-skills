@@ -23,11 +23,19 @@ Markers: "observed" was seen once in a real project, "inferred" is reasoned, "un
 
 ## Start
 
-1. Ask **one card of questions**, all at once, or none if the person says "just go": which airport; which date it should show (default: today); prior art and who made
-   it; photos or drawings they have; free or paid, public or private; areas they care about most; when the simulator may be used.
-2. `python tools/go.py new IDENT FOLDER --name "..." --lat .. --lon ..` makes the workspace. Read `references/workspace.md` once: it defines every file.
-3. Fill `state.json` with the areas of the airport (5 to 12, each one sitting of work) and show the first planning map the same day.
-4. Read `references/sprints.md` for the sprint you are in. Read `references/prior-art.md` if anything older exists.
+**Open with the map.** From a name or a code to a planning map takes minutes, and it needs no answers from the person. It shows them their airport at once, and it makes the
+questions easy to answer.
+
+1. Find the reference point and the runways (OurAirports), then `python tools/go.py new IDENT FOLDER --name "..." --lat .. --lon .. --up RUNWAY_HEADING`.
+   `references/workspace.md` defines every file; read it once.
+2. `go.py bootstrap --query` prints what to download. Run `bootstrap` with the files: runway, pavement outlines and buildings from public data.
+3. Group the buildings into 5 to 12 areas, each one sitting of work, with working names: `go.py set --add-area`. Then `go.py map`, look at it, and **send the picture**.
+4. With the map, say in a few lines: how large the job is, what is known, what is missing, and what could stop it. The usual one is a blurry or cloudy simulator image there.
+5. Then ask **one card of questions**, all at once, or none if the person says "just go": which date it should show (default: today); prior art and who made it; photos or drawings
+   they have; free or paid, public or private; areas they care about most; when the simulator may be used.
+6. Read `references/sprints.md` for the sprint you are in. Read `references/prior-art.md` if anything older exists.
+
+If the person shares an album, look at every picture. Albums mix places: say which ones show this airport and how you know, and ask about the doubtful ones.
 
 Needs Python 3.11 with numpy, Pillow, shapely and trimesh, pyproj for projected pictures, Blender 4.2 or later for renders, the MSFS 2024 SDK and the simulator for the
 loads. Everything up to the first load works without the simulator.
