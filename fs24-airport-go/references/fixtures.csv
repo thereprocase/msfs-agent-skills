@@ -1,0 +1,51 @@
+id,name,family,shape,width_m,depth_m,height_m,lumens,kelvin,beams,mounting_m,era,place,checked,product,source
+W01,"Small LED wall pack, full cutoff",wall,wedge,0.229,0.14,0.203,1160,3000,1/120/65,2.5-4,LED,over personnel doors,yes,Lithonia WDGE1 LED P1 30K,permit drawings
+W02,Medium LED wall pack,wall,wedge,0.349,0.254,0.162,2160,4000,1/120/60,3-5,LED,"service doors, side walls",yes,Lithonia DSXW1 LED 10C 530 40K,https://zoro.com/lithonia-lighting-led-area-light-51w-120-277v-4000l-dsxw1-led-20c-700-40k-t2m-mvolt-ddbxd/i/G2819437
+W03,"Medium LED wall pack, high output",wall,wedge,0.349,0.254,0.162,3873,4000,1/120/60,4-7,LED,loading and hangar side walls,yes,Lithonia DSXW1 LED 10C 1000 40K,permit drawings
+W04,Large architectural LED wall pack,wall,wedge,0.356,0.235,0.127,6260,3000,1/120/60,3-8,LED,terminal walls and terraces,yes,Lithonia ARC2 LED P5 30K,permit drawings
+W05,"Forward throw LED wall light, 3000 K",wall,slab,0.635,0.254,0.229,14868,3000,1/110/55,6-10,LED,above hangar doors,yes,Lithonia WDGE4 LED P2 30K RFT,permit drawings
+W06,"Forward throw LED wall light, 4000 K",wall,slab,0.635,0.254,0.229,16308,4000,1/110/55,6-10,LED,above hangar doors,yes,Lithonia WDGE4 LED P2 40K R4,permit drawings
+W07,Curved lens LED wall pack,wall,curve,0.406,0.326,0.173,4568,4000,1/120/60,2.5-9,LED,office and technical building walls,yes,Cooper Invue ClearCurve CCW 32 W,permit drawings
+W08,"Glass refractor wall pack, metal halide 150 W",wall,refractor,.37,.23,.25,9500,4000,1/150/35,4-7,old,older hangars and sheds,no,,
+W09,"Glass refractor wall pack, sodium 70 W",wall,refractor,.30,.19,.20,4700,2100,1/150/35,3-5,old,older hangars and back walls,no,,
+W10,"Glass refractor wall pack, sodium 150 W",wall,refractor,.37,.23,.25,12500,2100,1/150/35,4-8,old,older hangar walls,no,,
+W11,Jelly jar lamp with cage,wall,jar,.13,.20,.24,600,3000,1/300/70,2.2-3,any,"back doors, sheds, mechanical rooms",yes,RAB VXBRLED13DG vaporproof jelly jar with guard,https://www.rablighting.com/product/VXBRLED13DG
+W12,Oval bulkhead lamp,wall,bulkhead,0.117,0.187,0.286,600,4000,1/160/20,2.2-3.5,any,"stairs, garage walls, utility doors",yes,Lithonia OLVTWM LED vapor tight oval,https://acuitybrands.ca/products/detail/123109/lithonia-lighting/vapor-tight-led/general-purpose-outdoor
+W13,Up and down cylinder sconce,wall,cylinder,0.114,0.149,0.165,2195,3000,.5/45/90;.5/45/-90,2.5-4,LED,entries of offices and the FBO,yes,WAC WS-W2604 Tube up/down,https://www.lightology.com/img/prod/pdf/WS-W2604_SPSHT_021424.pdf
+W14,Half round shielded sconce,wall,halfround,0.14,0.14,0.12,500,3000,1/110/80,2.4-3.5,LED,office entries,yes,BEGA 33449 shielded wall luminaire,https://bega.com/en-gb/products/outdoor-luminaires/wall-luminaires/wall-luminaires-with-shielded-light-33405
+W15,Triangle wall wash sconce,wall,uplight,.40,.22,.20,2400,3000,1/110/-60,3.5-6,old,"terminal facade, washing up the wall",no,,
+W16,Gooseneck barn lamp,wall,gooseneck,.36,.60,.35,1262,3000,1/110/85,3-5,LED,signs and small building fronts,yes,RAB GN2LED26YST11A gooseneck 26 W 3000K,https://michaelsforms.eastus2.cloudapp.azure.com/prod_image/GN2LED26YST11A.pdf
+W17,Linear wall light,wall,linear,1.22,.09,.09,3000,3500,1/120/70,3-5,LED,new entries and glass fronts,no,,
+F01,Small knuckle flood,flood,knuckle,.20,.20,.17,3700,5000,1/100/40,3-7,LED,"signs, small yards",no,,
+F02,Medium knuckle flood,flood,knuckle,0.356,0.229,0.229,7600,5000,1/100/40,5-9,LED,hangar corners,yes,RAB FXLED78T FlexFlood 78 W,https://www.steinerelectric.com/Catalog/Lighting-BallastsControlsFixtures-And-Lamps/Outdoor-Lighting/Flood-Light-Fixtures/RAB-Lighting-FXLED78TW-480-FLEXFLOOD-78W-COO-956481
+F03,Large LED area flood,flood,yoke,0.33,0.346,0.127,18000,5000,1/95/35,7-12,LED,hangar fronts on the ramp,yes,Lithonia DSXF3 LED,https://www.acuitybrands.com/products/detail/216445
+F04,"Hooded 300 W LED flood, narrow",flood,hood,.52,.45,.38,40644,5000,1/40/20,10-14,LED,apron edge from a hangar wall,yes,RAB FXLED300SFB33 with hood,https://www.rablighting.com/product/FXLED300SFB33/LC
+F05,"High output area flood, 3000 K",flood,slabflood,0.426,1.031,0.206,54800,3000,1/120/60,9-12,LED,concourse wall over the stands,yes,Lithonia DSX2 LED P8 30K T4M,permit drawings
+F06,"Trunnion flood, metal halide 400 W",flood,box,0.394,0.156,0.403,26600,4000,1/100/40,8-12,old,older ramp walls,yes,Lithonia TFL 400 W MH,https://www.elliottelectric.com/Media/TFL400MRA2TBSCW-LIT-1021-2-SpecificationSheet.pdf
+F07,"Trunnion flood, sodium 400 W",flood,box,.42,.28,.40,36000,2100,1/100/40,8-12,old,older ramp walls,yes,400 W HPS lamp (Eiko LU400) in trunnion flood,https://www.eiko.com/lu400
+C01,4 inch downlight,ceiling,round,.12,.12,.05,800,3000,1/100/90,2.7-4,LED,entry canopies,yes,Lithonia WF4 LED 30K,permit drawings
+C02,6 inch downlight,ceiling,round,.19,.19,.05,865,3000,1/120/90,3-13,LED,canopies and soffits,yes,Lithonia WF6 LED 30K,permit drawings
+C03,Small square downlight,ceiling,square,.05,.05,.04,875,3500,1/50/90,2.7-4,LED,new office canopies,yes,USAI 1.25 in square downlight,permit drawings
+C04,"Soffit and garage luminaire, 3000 K",ceiling,round,0.483,0.483,0.095,5825,3000,1/120/90,3-5,LED,under concourse and bridges,yes,Lithonia VCPG V4 P3 30K,permit drawings
+C05,"Canopy light, 4000 K",ceiling,square,0.483,0.483,0.095,7000,4000,1/120/90,4-5,LED,"toll plaza, pickup lanes",yes,Lithonia VCPG P4 40K,permit drawings
+C06,Fuel canopy light,ceiling,square,.46,.46,.12,13000,5000,1/110/90,4.5-5.5,LED,fuel canopies,yes,Ortega FPCL 100 W fuel canopy,https://ikioledlighting.com/documents/products/Industrial/Canopy%20Lights/Ortega%20Fuel%20Pump%20Canopy%20Light/Technical%20Data%20Sheet/Ortega_FPCL_100W_5000K_TDS.pdf
+C07,Surface drum light,ceiling,round,.33,.33,.10,1800,4000,1/140/90,2.5-3.5,LED,covered walks and doors,no,,
+C08,4 ft vapor tight strip,ceiling,strip,1.314,0.172,0.107,4170,4000,1/150/90,2.5-4,LED,"garage ramps, loading docks",yes,Lithonia FEM L48 4000LM 40K,https://www.zoro.com/lithonia-lighting-vapor-tight-fixture-led-31w-4173-lm-feml484000lmimaflwd-mvolt-gz10-40k-80cri/i/G7677157/
+C09,Recessed linear soffit light,ceiling,strip,0.533,0.076,0.05,1944,3500,1/100/90,3-5,LED,new entries,yes,BEGA 24306 recessed linear,permit drawings
+C10,Round parking garage light,ceiling,round,0.483,0.483,0.095,4740,4000,1/150/90,2.5-3.5,LED,garage decks,yes,Lithonia VCPG P2 40K,permit drawings
+P01,"LED area light, type 2, short pole",pole,shoebox,.33,.66,.08,4726,4000,1/140/75,4.5-5,LED,walks and drive edges,yes,Lithonia DSX0 LED P2 40K T2M,permit drawings
+P02,"LED area light, type 3",pole,shoebox,.33,.66,.08,8452,4000,1/140/70,6-8,LED,car parks,yes,Lithonia DSX0 LED T3M 40K,permit drawings
+P03,"LED area light, forward throw",pole,shoebox,.33,.66,.08,11680,4000,1/120/65,6-8,LED,car park edges,yes,Lithonia DSX0 LED forward throw 40K,permit drawings
+P04,LED area light with house shield,pole,shoebox,.33,.66,.08,5458,3000,1/130/65,5-7,LED,lots next to buildings,yes,Lithonia DSX0 LED P2 30K T4M HS,permit drawings
+P05,"LED retrofit area light, 4000 K",pole,shoebox,0.34,0.744,0.076,15000,4000,1/120/75,6-9,LED,older lots and garage roof,yes,Lithonia RSX2 LED,https://lightaz.com/led-luminaire-details?f=LTL_RSX2
+P06,"Shoebox, sodium 250 W",pole,cube,.41,.41,.20,22000,2100,1/130/80,7-10,old,older lots,no,,
+P07,"Shoebox, metal halide 250 W",pole,cube,.41,.41,.20,17000,4000,1/130/80,7-10,old,older lots,no,,
+P08,LED cobra head street light,pole,cobra,.27,.60,.11,9500,4000,1/140/75,8-10,LED,public roads,yes,GE Evolve ERL1,https://cdn.currentlighting.com/site/specsheet/OLP3233_ERL1_Gen3.pdf
+P09,"Cobra head, sodium 150 W",pole,cobra,.30,.70,.20,14000,2100,1/140/75,8-10,old,older roads,no,,
+P10,Post top lantern,pole,lantern,.40,.40,.75,4500,3000,1/300/90,3.5-4.5,any,walks at entries,no,,
+P11,Globe post light,pole,globe,0.457,0.457,0.46,3000,3000,1/330/90,3-4,old,older walks,yes,"Wave Lighting 2004 18 in globe, 20 W LED",https://cdn.shopify.com/s/files/1/1916/1697/files/wave-lighting-2004-18-globe-post-top-add-1.pdf
+P12,Lighted bollard,pole,bollard,0.203,0.203,1.07,1200,3000,1/170/80,1-1.1,LED,walks,yes,"Lithonia DSXB LED bollard, asymmetric 350 mA",https://img.acuitybrands.com/public-assets/catalog/229085/dsxb-led.pdf
+M01,LED apron mast head,mast,slabflood,.70,.55,.20,40000,5700,1/90/49,12-20,LED,aircraft stands,no,,
+M02,"Apron mast head, sodium 1000 W",mast,box,.60,.45,.55,105000,2100,1/100/45,15-30,old,older ramps,yes,Appleton Areamaster 1000 W HPS,https://www.crescentelectric.com/product/154586/areamaster-high-pressure-sodium-flood-light-1000-watt-140000-lumens-architectural-bronze-polyester
+R01,"Steady red obstruction light, single (L-810)",top,dome,.14,.14,.25,0,red,32cd/360/90,any,any,roof corners and masts,yes,FAA L-810 steady red (Dialight 860 series),https://www.faa.gov/documentLibrary/media/Advisory_Circular/150-5345-43J.pdf
+R02,"Steady red obstruction light, double (L-810)",top,twin,.45,.14,.30,0,red,32cd/360/90,any,any,"control tower, tall masts",yes,FAA L-810 double (Dialight 860 dual),https://www.faa.gov/documentLibrary/media/Advisory_Circular/150-5345-43J.pdf
