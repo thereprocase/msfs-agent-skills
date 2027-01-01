@@ -18,7 +18,7 @@ class Earth(unittest.TestCase):
     @unittest.skipUnless(Geod, 'pyproj is not installed')
     def test_against_the_geodesic(self):
         earth = Geod(ellps='WGS84')
-        for lat in (-54.8, -33.9, 0.0, 1.3, 44.47, 64.1, 78.2):
+        for lat in (-90.0, -89.99, -77.9, -54.8, -33.9, 0.0, 1.3, 44.47, 64.1, 78.2, 89.999):
             frame = Frame(lat, 151.0, 37.0)
             for far, allowed in ((1000, .0001), (5000, .001)):
                 for azimuth in range(0, 360, 15):
@@ -26,6 +26,10 @@ class Earth(unittest.TestCase):
                     e, n = frame.en(lat2, lon2)
                     a = math.radians(azimuth)
                     self.assertLess(math.hypot(e - far * math.sin(a), n - far * math.cos(a)), allowed, (lat, far, azimuth))
+                    again = frame.en(*frame.latlon(e, n))
+                    self.assertLess(math.hypot(again[0] - e, again[1] - n), 1e-6, (lat, far, azimuth))
+                    length, _ = line(lat, 151.0, lat2, lon2)
+                    self.assertAlmostEqual(length, far, delta=allowed)
 
     def test_there_and_back(self):
         frame = Frame(44.4728, -73.1549, 310.87)
@@ -64,6 +68,32 @@ class Files(unittest.TestCase):
     def test_missing_workspace_says_what_to_do(self):
         with self.assertRaisesRegex(WorkspaceError, 'go.py new'):
             Workspace(self.root)
+
+    def test_picture_across_180_degrees(self):
+        from PIL import Image
+        frame = Frame(-16.69, 179.9995)
+        step = .0001
+        image = Image.new('RGB', (100, 100), (255, 255, 255))
+        image.paste((255, 0, 0), (58, 48, 63, 53))                       # column 60: 179.995 + .006 = 180.001, that is 179.999 west
+        image.save(self.root / 'b.png')
+        picture = Picture(self.root / 'b.png', {'world': [step, 0, 0, -step, 179.995, -16.685]})
+        self.assertAlmostEqual(picture.pixel(-16.69, -179.999)[0], 60, places=6)
+        u, v = frame.uv(-16.69, -179.999)
+        self.assertLess(picture.view(frame, u, v, 40, (40, 40)).getpixel((20, 20))[1], 60)
+
+    def test_picture_far_north_projected(self):
+        try:
+            from pyproj import Transformer
+        except ImportError:
+            self.skipTest('pyproj is not installed')
+        from PIL import Image
+        frame = Frame(78.246, 15.466, 100.0)
+        x, y = Transformer.from_crs('EPSG:4326', 'EPSG:25833', always_xy=True).transform(*frame.latlon_uv(300, -200)[::-1])
+        image = Image.new('RGB', (1000, 1000), (255, 255, 255))
+        image.paste((255, 0, 0), (700, 300, 707, 307))
+        image.save(self.root / 'c.png')
+        picture = Picture(self.root / 'c.png', {'crs': 'EPSG:25833', 'world': [1, 0, 0, -1, x - 703, y + 303]})
+        self.assertLess(picture.view(frame, 0, 0, 1000, (1000, 1000)).getpixel((800, 700))[1], 60)
 
     def test_picture_view_and_shift(self):
         from PIL import Image

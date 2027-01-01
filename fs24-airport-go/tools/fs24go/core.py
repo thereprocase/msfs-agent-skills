@@ -21,7 +21,7 @@ def meters_per_degree(lat):
 class Frame:
     """Local meters around the airport reference point: e east, n north, on the plane that touches the ellipsoid there.
 
-    Good to 1 mm within 5 km. Lat and lon times a fixed scale is not: lines of latitude curve, which is 0.1 m at 1 km and 2 to 4 m at 5 km.
+    Works anywhere, the poles and 180 degrees included. Good to 1 mm within 5 km. Lat and lon times a fixed scale is not: lines of latitude curve, which is 0.1 m at 1 km and 2 to 4 m at 5 km.
     "North" is north at the reference point. 5 km east of it true north differs by about 0.04 degrees; line() gives headings at the place itself.
 
     u, v are the same meters turned for upright pictures: v points along `up` (degrees true), u to the right of it.
@@ -45,12 +45,17 @@ class Frame:
         return y, (x0 - x) * math.sin(p) + (z - z0) * math.cos(p)
 
     def latlon(self, e, n):
-        mx, my = meters_per_degree(self.lat)
-        lat, lon = self.lat + n / my, self.lon + e / mx
-        for _ in range(6):
-            a, b = self.en(lat, lon)
-            lat, lon = lat + (n - b) / my, lon + (e - a) / mx
-        return lat, (lon + 180) % 360 - 180
+        """Exact inverse: go up or down from the plane until the ellipsoid is met."""
+        p = math.radians(self.lat)
+        sp, cp = math.sin(p), math.cos(p)
+        x0, _, z0 = self._space(self.lat, 0.0)
+        x, y, z = x0 - n * sp, e, z0 + n * cp                          # a point of the plane; up is (cp, 0, sp)
+        k = 1 / (1 - E2)
+        a, b, c = cp * cp + k * sp * sp, x * cp + k * z * sp, x * x + y * y + k * z * z - A * A
+        h = (-b + math.sqrt(b * b - a * c)) / a
+        x, z = x + h * cp, z + h * sp
+        lat = math.degrees(math.atan2(k * z, math.hypot(x, y)))
+        return lat, wrap(self.lon + math.degrees(math.atan2(y, x)))
 
     def turn(self, e, n):
         return e * self._c - n * self._s, e * self._s + n * self._c
@@ -65,11 +70,18 @@ class Frame:
         return self.latlon(*self.unturn(u, v))
 
 
+def wrap(lon):
+    """A longitude between -180 and 180."""
+    return (lon + 180) % 360 - 180
+
+
 def line(lat1, lon1, lat2, lon2):
-    """Length in meters and true heading at the middle, for runway-size distances."""
-    mx, my = meters_per_degree((float(lat1) + float(lat2)) / 2)
-    e, n = (float(lon2) - float(lon1)) * mx, (float(lat2) - float(lat1)) * my
-    return math.hypot(e, n), math.degrees(math.atan2(e, n)) % 360
+    """Length in meters and true heading at the middle, for runway-size distances, anywhere."""
+    first = Frame(lat1, lon1)
+    e, n = first.en(lat2, lon2)
+    middle = Frame(*first.latlon(e / 2, n / 2))
+    (e1, n1), (e2, n2) = middle.en(lat1, lon1), middle.en(lat2, lon2)
+    return math.hypot(e2 - e1, n2 - n1), math.degrees(math.atan2(e2 - e1, n2 - n1)) % 360
 
 
 class WorkspaceError(Exception):
@@ -200,8 +212,9 @@ class Picture:
 
     def pixel(self, lat, lon):
         """Column and row (middle of the first pixel is 0, 0) of a place as it appears in this picture, without the shift."""
-        x, y = self._project.transform(float(lon), float(lat)) if self._project else (float(lon), float(lat))
         a, d, b, e, c, f = self.world
+        # A picture that crosses 180 degrees counts on past it, so take the longitude nearest to its corner.
+        x, y = self._project.transform(float(lon), float(lat)) if self._project else (c + wrap(float(lon) - c), float(lat))
         det = a * e - b * d
         return (e * (x - c) - b * (y - f)) / det, (a * (y - f) - d * (x - c)) / det
 
@@ -216,6 +229,9 @@ class Picture:
             e, n = frame.unturn(u + du, v + dv)
             x, y = self.pixel(*frame.latlon(e - de, n - dn))
             return x + .5, y + .5
-        o, r, d = at(-wide / 2, high / 2), at(wide / 2, high / 2), at(-wide / 2, -high / 2)
-        data = ((r[0] - o[0]) / w, (d[0] - o[0]) / h, o[0], (r[1] - o[1]) / w, (d[1] - o[1]) / h, o[1])
-        return self.image.transform((w, h), Image.Transform.AFFINE, data, Image.Resampling.BICUBIC, fillcolor=(214, 208, 196))
+        # Small squares, each with its own four corners: one straight mapping for the whole window drifts far from the equator.
+        cols, lines = [round(w * k / 8) for k in range(9)], [round(h * k / 8) for k in range(9)]
+        place = {(x, y): at((x / w - .5) * wide, (.5 - y / h) * high) for x in cols for y in lines}
+        mesh = [((x0, y0, x1, y1), (*place[x0, y0], *place[x0, y1], *place[x1, y1], *place[x1, y0]))
+                for x0, x1 in zip(cols, cols[1:]) for y0, y1 in zip(lines, lines[1:]) if x1 > x0 and y1 > y0]
+        return self.image.transform((w, h), Image.Transform.MESH, mesh, Image.Resampling.BICUBIC, fillcolor=(214, 208, 196))
