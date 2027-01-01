@@ -8,10 +8,11 @@ import re
 import subprocess
 import sys
 import tokenize
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
-from .core import Workspace, WorkspaceError, read_json, write_json, write_text
+from .core import MAX_PIXELS, Workspace, WorkspaceError, find_program, read_json, write_json, write_text
 
 SKILL = Path(__file__).resolve().parents[2]
 
@@ -298,7 +299,7 @@ def add_page(p):
 def data_uri(file):
     """Every picture is encoded again, which also drops camera metadata such as the place and the owner."""
     from PIL import Image, ImageOps, UnidentifiedImageError
-    Image.MAX_IMAGE_PIXELS = None
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         with Image.open(file) as source:
             form = source.format
@@ -405,7 +406,7 @@ WINDOWS_PATH = re.compile(r'(?<![A-Za-z0-9%\\])(?:'
                           r'[A-Z]:(?:\\{1,2}|/(?!/))[^\\/\s"\'<>|*?:]{2,}'
                           r'|[a-z]:(?:\\{1,2}|/(?!/))[^\\/\s"\'<>|*?:()\[\]]{2,}(?:\\{1,2}|/)[^\\/\s"\'<>|*?:]+)')
 # Not after a word character, so that a web address with /home/ in it does not count.
-HOME_PATH = re.compile(r'(?<![\w.-])(?:/mnt/[a-z]/|/[a-z]/Users/|/home/|/Users/)[A-Za-z0-9_][\w.-]*')
+HOME_PATH = re.compile(r'(?<![\w.-])(?:/mnt/[a-z]/|/[a-z]/Users/|/home/|/Users/|/root/)[\w][\w.-]*')
 # A network share as written, or with every backslash doubled as in JSON.
 UNC_PATH = re.compile(r'(?<![\\\w:])(?:\\\\[A-Za-z0-9][\w.-]+\\[A-Za-z0-9_$][\w$.-]*|\\{4}[A-Za-z0-9][\w.-]+\\\\[A-Za-z0-9_$][\w$.-]*)')
 # Includes 100.64/10, which private overlay networks use.
@@ -452,19 +453,44 @@ def mask(word):
 
 def word_pattern(word):
     # Short words match only on their own, or they would hit inside ordinary words. Longer ones match anywhere, to be safe.
-    body = re.escape(word)
+    body = re.escape(unicodedata.normalize('NFC', word))
     return re.compile(body if len(word) > 3 else rf'(?<![^\W_]){body}(?![^\W_])', re.IGNORECASE)
+
+
+# Formats that keep their text packed. Nothing in them can be checked by looking at the bytes.
+PACKED = {'.zip', '.7z', '.rar', '.gz', '.blend', '.docx', '.xlsx', '.pptx', '.pdf', '.psd', '.kra', '.sqlite', '.db'}
+
+
+def unicode_text(data):
+    """Text of a file and whether it is binary. UTF-16 often comes without a mark; then every other byte is zero."""
+    if data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return data.decode('utf-16', errors='replace'), False
+    head = data[:2000]
+    for start, code in ((1, 'utf-16-le'), (0, 'utf-16-be')):
+        if len(head) >= 8 and head[start::2].count(0) > .6 * len(head[start::2]) and head[1 - start::2].count(0) < .1 * len(head[1 - start::2]):
+            return data.decode(code, errors='replace'), False
+    if data[:4] == b'glTF' and len(data) > 20:                   # the JSON part of a GLB is text
+        return data[20:20 + int.from_bytes(data[12:16], 'little')].decode('utf-8', errors='replace'), False
+    return data.decode('utf-8-sig', errors='replace'), b'\0' in data[:8192]
+
+
+def plain(text):
+    """Letters as people type them: JSON escapes resolved, and accents joined to their letter."""
+    text = re.sub(r'(?<!\\)\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)
+    return unicodedata.normalize('NFC', text)
 
 
 def scan_file(file, words):
     """Hits in one file as (line number, kind). Line 0 means a binary file."""
     data = file.read_bytes()
-    utf16 = data[:2] in (b'\xff\xfe', b'\xfe\xff')
-    binary = not utf16 and b'\0' in data[:8192]
-    text = data.decode('utf-16' if utf16 else 'utf-8-sig', errors='replace')
+    text, binary = unicode_text(data)
+    if data[:4] == b'glTF':
+        # Names of mesh data can also hide behind the JSON part; look there for private words only.
+        text += '\n' + data[20:].decode('utf-8', errors='ignore').replace('\n', ' ') if words else ''
     prose = python_prose(text) if file.suffix == '.py' and not binary else None
     hits = []
     for number, content in enumerate([text] if binary else text.split('\n'), 1):
+        content = plain(content)
         kinds = [f'private word {mask(word)}' for word, pattern in words if pattern.search(content)]
         if WINDOWS_PATH.search(content):
             kinds.append('Windows path')
@@ -488,14 +514,19 @@ def scan_file(file, words):
 def tracked_files(root, everything):
     """Relative paths to look through, as text with forward slashes."""
     if not everything:
+        git = find_program('git', root)
         try:
-            done = subprocess.run(['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+            # A repository can name a program in its own settings that git starts here. Switch that off.
+            done = git and subprocess.run([git, '-c', 'core.fsmonitor=false', '-c', f'core.hooksPath={os.devnull}', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
                                   capture_output=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             done = None
         # An empty list happens when an outer repository ignores the whole folder; "nothing to scan" must not read as clean.
         if done and done.returncode == 0 and done.stdout:
-            return sorted({name for name in done.stdout.decode('utf-8', errors='surrogateescape').split('\0') if name})
+            names = {name for name in done.stdout.decode('utf-8', errors='surrogateescape').split('\0') if name}
+            # Git names a repository inside this one only as a folder.
+            inner = {n for n in names if (root / n).is_dir()}
+            return sorted((names - inner) | {f'{n.rstrip("/")}/{f}' for n in inner for f in tracked_files(root / n, True)})
     found = []
     for folder, folders, files in os.walk(root):
         top = Path(folder) == root
@@ -520,12 +551,15 @@ def run_scan(args):
     words = [(w, word_pattern(w)) for w in dict.fromkeys(str(x).strip() for x in words) if w]
 
     count = hits = 0
+    packed = []
     for name in tracked_files(ws.root, args.all):
         file = ws.path(name)
         # The word list itself would only report its own content.
         if name == 'local/private.txt' or not file.is_file():
             continue
         count += 1
+        if file.suffix.lower() in PACKED:
+            packed.append(name)
         found = scan_file(file, words)
         shown = name
         for word, pattern in words:
@@ -535,7 +569,9 @@ def run_scan(args):
         for number, kind in found:
             print(f'{shown}:{number or "-"}: {kind}')
         hits += len(found)
-    print(f'{count} files looked through, {hits} hits')
+    if packed:
+        print(f'NOT checked inside, open them yourself: {", ".join(packed[:20])}{" and more" if len(packed) > 20 else ""}')
+    print(f'{count} files looked through, {hits} hits. The history of the repository and text inside pictures are not checked.')
     return 1 if hits else 0
 
 

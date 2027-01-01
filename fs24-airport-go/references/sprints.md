@@ -28,7 +28,8 @@ Goal: the simulator's own ground picture, outside the simulator, with coordinate
   the developer mode's Top Down Camera is not truly orthographic. Work out the camera from known points, do not assume it. 0.15 m for each pixel is enough for paint.
 - Stitch by coordinates, not by matching alone. Measure the error at places you did not use for the fit.
 - Measure the offset between this picture and the survey on long straight things: runway side stripes at many cuts, both runways. `go.py offset`. Write it as `shift_e`, `shift_n`.
-- The picture belongs to the simulator's makers: for lining up on your own computer only. Never in a repository, package or page.
+- The picture belongs to the simulator's makers: for lining up on your own computer only. Show it to the person here; never put it in a repository, a package or a
+  published page.
 - Show: the picture with the surveyed runways drawn on it. Gate: runway stripes fit within 0.5 m along the whole length.
 
 ## 3. First light

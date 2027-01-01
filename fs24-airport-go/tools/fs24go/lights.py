@@ -519,6 +519,9 @@ def run_xml(args):
         raise WorkspaceError('layout/lights.csv is missing or empty')
     text, notes = to_xml(ws, lights, args.all_kinds)
     target = Path(args.out) if args.out else ws.out('edge-lights.xml')
+    # The output is a piece of an airport file. Written over the whole file it would destroy it.
+    if target.exists() and not target.read_text(encoding='utf-8', errors='replace').startswith(text.split('\n', 1)[0][:60]):
+        raise WorkspaceError(f'{target} exists and was not written by this command. Choose another name.')
     write_text(target, text)
     for note in notes:
         print(note)

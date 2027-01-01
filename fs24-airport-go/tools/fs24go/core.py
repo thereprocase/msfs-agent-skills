@@ -7,8 +7,11 @@ import csv
 import json
 import math
 import os
+import shutil
 from pathlib import Path
 
+# A stitched base image of a whole airport has about 0.9 gigapixels. Far more than that is a broken or hostile file.
+MAX_PIXELS = 2_000_000_000
 A, E2 = 6378137.0, 0.00669437999014          # WGS84
 
 
@@ -88,6 +91,31 @@ class WorkspaceError(Exception):
     """Something the person can fix; shown without a traceback."""
 
 
+def number(value, name, low, high, default=None):
+    """A finite number between low and high. An empty value gives the default, or is refused when there is none."""
+    if value is None or str(value).strip() == '':
+        if default is not None:
+            return default
+        raise WorkspaceError(f'{name}: a number is missing')
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise WorkspaceError(f'{name}: "{value}" is not a number') from None
+    if not low <= result <= high:
+        raise WorkspaceError(f'{name}: {value} is not between {low} and {high}')
+    return result
+
+
+def find_program(name, *not_in):
+    """Full path of a program on PATH, or None. Never one from the current folder or a project folder: Windows looks there first, and a project may come from
+    somebody else."""
+    found = shutil.which(name)
+    if not found or Path(found).suffix.lower() in ('.bat', '.cmd') or not Path(found).is_absolute():
+        return None
+    place = Path(found).resolve()
+    return None if any(place.is_relative_to(Path(folder).resolve()) for folder in (Path.cwd(), *not_in)) else str(place)
+
+
 class Workspace:
     """A project folder with airport.json at its top. See references/workspace.md for every file."""
 
@@ -97,13 +125,27 @@ class Workspace:
         if not file.is_file():
             raise WorkspaceError(f'{self.root} has no airport.json. Make a workspace first: go.py new IDENT FOLDER --lat .. --lon ..')
         self.airport = read_json(file)
+        if not isinstance(self.airport, dict):
+            raise WorkspaceError(f'{file} must hold one object in braces')
         for key in ('ident', 'name', 'lat', 'lon'):
             if key not in self.airport:
                 raise WorkspaceError(f'airport.json: "{key}" is missing')
-        self.frame = Frame(self.airport['lat'], self.airport['lon'], self.airport.get('up', 0.0))
+        where = 'airport.json: '
+        self.frame = Frame(number(self.airport['lat'], where + 'lat', -90, 90), number(self.airport['lon'], where + 'lon', -180, 180),
+                           number(self.airport.get('up'), where + 'up', -360, 360, 0.0))
 
     def path(self, *parts):
         return self.root.joinpath(*parts)
+
+    def inside(self, *parts):
+        """A path that a data file names. It must stay in the workspace: a project from somebody else could point at your files or at a server."""
+        text = '/'.join(str(p) for p in parts)
+        if str(parts[-1]).startswith(('\\\\', '//')):
+            raise WorkspaceError(f'{parts[-1]}: a network path is not allowed here')
+        file = self.root.joinpath(*parts).resolve()
+        if not file.is_relative_to(self.root):
+            raise WorkspaceError(f'{text}: outside the workspace. Copy the file into the workspace, for example to references/')
+        return file
 
     def out(self, name):
         target = self.root / 'out' / name
@@ -138,16 +180,20 @@ class Workspace:
         base = specs.get(self.airport.get('base'), {})
         found = {}
         for name, spec in specs.items():
-            own = {k: float(spec.get(k, 0)) - float(base.get(k, 0)) for k in ('shift_e', 'shift_n')}
-            found[name] = Picture(self.path(spec['file']), {**spec, **own})
+            if not isinstance(spec, dict) or 'file' not in spec:
+                raise WorkspaceError(f'airport.json: picture "{name}" has no "file"')
+            own = {k: number(spec.get(k), f'{name} {k}', -1e4, 1e4, 0.0) - number(base.get(k), f'base {k}', -1e4, 1e4, 0.0) for k in ('shift_e', 'shift_n')}
+            found[name] = Picture(self.inside(spec['file']), {**spec, **own})
         return found
 
 
 def read_json(file):
     try:
         return json.loads(Path(file).read_text(encoding='utf-8-sig'))
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise WorkspaceError(f'{file}: not valid JSON ({error})') from None
+    except OSError as error:
+        raise WorkspaceError(f'{file} cannot be read ({error.strerror})') from None
 
 
 def write_text(file, text):
@@ -214,7 +260,7 @@ class Picture:
     def image(self):
         if self._image is None:
             from PIL import Image
-            Image.MAX_IMAGE_PIXELS = None
+            Image.MAX_IMAGE_PIXELS = MAX_PIXELS
             self._image = Image.open(self.file)
             self._image.load()
             self._image = self._image.convert('RGB')

@@ -2,11 +2,15 @@
 """One door to all tools of the fs24-airport-go skill. Usage: go.py COMMAND [--ws FOLDER] ...   go.py --help lists the commands."""
 import argparse
 import importlib
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fs24go.core import WorkspaceError  # noqa: E402
+
+# Windows starts a program from the current folder before PATH. A workspace may come from somebody else, so switch that off.
+os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'
 
 # Each module has COMMANDS = {name: (help, add_arguments(parser), run(args))}. run returns an exit code or None.
 MODULES = ('project', 'layout', 'lights', 'lamps', 'pictures')

@@ -269,6 +269,9 @@ def osm_features(data, frame, assume):
 def register(ws, row):
     """Add or replace one line of sources.csv, keeping whatever else the person wrote there."""
     rows = ws.rows('sources.csv')
+    for number_in_file, r in enumerate(rows, 2):
+        if None in r:
+            raise WorkspaceError(f'sources.csv, line {number_in_file}: more cells than columns. Put text with a comma in quotes.')
     fields = list(rows[0]) if rows else []
     fields += [f for f in SOURCE_FIELDS if f not in fields]
     rows = [r for r in rows if r.get('id') != row['id']] + [row]
@@ -340,6 +343,9 @@ def run_bootstrap(args):
                               used_for='layout/runways.csv', file=file.name, **{'from': OURAIRPORTS}))
             print(f'layout/runways.csv: {len(rows)} runways. OurAirports is not a survey; check the ends against an official one.')
     if args.osm:
+        there = [n for n in ('osm-pavement', 'osm-buildings') if ws.path('official', f'{n}.geojson').exists()]
+        if there and not args.force:
+            raise WorkspaceError(f'official/{there[0]}.geojson exists and was kept. Use --force to replace it.')
         data = read_json(args.osm)
         pavement, houses, notes = osm_features(data, ws.frame, args.assume_widths)
         for name, features in (('osm-pavement', pavement), ('osm-buildings', houses)):

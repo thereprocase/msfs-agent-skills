@@ -102,7 +102,7 @@ glTF axes: x east, y up, z south at `heading_true` 0; origin on the ground. Name
 ## lamps/plan.json
 
 Written by `lamps-plan`, read by `scene` and by your package step: `{"attached": [...], "poles": [...]}`. Each lamp has `id, fixture, candela, cone, kelvin, heading, tilt, how`. Attached ones have `model`
-("GROUP/building"), `mount` (wall, ceiling, deck, top), `at` [east, north, up] in meters from the model origin and, on walls, `out` [east, north]. Poles have `lat, lon, height, heads`.
+("GROUP/building"), `placement` (which entry of that group's placements.json, from 0), `mount` (wall, ceiling, deck, top), `at` [east, north, up] in meters from the model origin and, on walls, `out` [east, north]. Poles have `lat, lon, height, heads`.
 
 **Before you put lamps into a model:** `at` and `out` are true east and north at the model's own place, after `heading_true`. Turn them back by `heading_true` first, because the simulator
 turns the whole model again. Other keys: `more` (further beams of the same lamp), `base` (height of the deck a pole stands on), `moved` and `lowered` (how far the tool shifted it), `note`.

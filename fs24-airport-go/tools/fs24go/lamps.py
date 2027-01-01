@@ -85,16 +85,17 @@ def _read_parts(file):
 class Model:
     """One placed building as loose triangles: meters east, north, up from its origin, already turned to heading_true."""
 
-    def __init__(self, group, place, folder):
+    def __init__(self, group, place, folder, file, index=0):
         for key in ('file', 'lat', 'lon'):
             if key not in place:
                 raise WorkspaceError(f'{folder / "placements.json"}: a building has no "{key}"')
         self.group, self.key = group, f"{group}/{Path(place['file']).stem}"
         self.lat, self.lon, self.grade = float(place['lat']), float(place['lon']), place.get('grade_m')
         self.frame = Frame(self.lat, self.lon)
-        names, materials, tri, color = zip(*_read_parts(folder / place['file'])) if (folder / place['file']).is_file() else ((),) * 4
+        self.index, self.uid = index, (self.key, index)       # the same file may stand in several places
+        names, materials, tri, color = zip(*_read_parts(file)) if file.is_file() else ((),) * 4
         if not tri:
-            raise WorkspaceError(f'{folder / place["file"]} is missing or has no faces')
+            raise WorkspaceError(f'{file} is missing or has no faces')
         sizes = [len(t) for t in tri]
         h = math.radians(float(place.get('heading_true') or 0))
         raw = np.concatenate(tri)
@@ -192,7 +193,10 @@ def load_models(ws):
         placed = read_json(file)
         if not isinstance(placed, list):
             raise WorkspaceError(f'{file} is not a list of buildings')
-        models += [Model(file.parent.name, place, file.parent) for place in placed]
+        for index, place in enumerate(placed):
+            if not isinstance(place, dict) or 'file' not in place:
+                raise WorkspaceError(f'{file}: a building has no "file"')
+            models.append(Model(file.parent.name, place, file.parent, ws.inside('buildings', file.parent.name, place['file']), index))
     return models
 
 
@@ -402,11 +406,11 @@ class Plan:
     def __init__(self, models, catalog, frame):
         self.models, self.catalog, self.frame = models, catalog, frame
         self.attached, self.heads, self.left, self.notes = [], [], [], Counter()
-        self.taken = defaultdict(list)                       # model key -> places that have a lamp
+        self.taken = defaultdict(list)                       # model uid -> places that have a lamp
 
     def attach(self, model, lamp, mount, at, **more):
-        self.attached.append(dict(lamp, model=model.key, mount=mount, at=[round(float(x), 3) for x in at], **more))
-        self.taken[model.key].append(np.array(at, float))
+        self.attached.append(dict(lamp, model=model.key, placement=model.index, mount=mount, at=[round(float(x), 3) for x in at], **more))
+        self.taken[model.uid].append(np.array(at, float))
 
     def mount(self, row, number_in_file):
         name = (row.get('id') or '').strip() or f'row-{number_in_file}'
@@ -604,7 +608,7 @@ class Likely:
         return [m for m in self.plan.models if m.high[2] > 2.6 and not any(w.endswith((s, s + 's')) for w in words_of(m.key) for s in self.skip)]
 
     def free(self, model, place, apart):
-        return all(np.linalg.norm(a[:2] - place[:2]) >= apart for a in self.plan.taken[model.key])
+        return all(np.linalg.norm(a[:2] - place[:2]) >= apart for a in self.plan.taken[model.uid])
 
     def covered(self, model, point, out):
         """Is the place against or inside another building?"""
@@ -631,11 +635,11 @@ class Likely:
         if moved > 1 or abs(point[2] - height) > .6 or direction @ out < .7 or self.covered(model, point, direction):
             return False
         row = dict(kind='wall', how='assumed', tilt=tilt)
-        name = f'likely-{what}-{model.key.replace("/", "-")}-{self.counts[what, model.key] + 1}'
+        name = f'likely-{what}-{model.key.replace("/", "-")}{f"-at{model.index}" if model.index else ""}-{self.counts[what, model.uid] + 1}'
         lamp = dict(id=name, **light_of(row, fixture, self.plan.catalog))
         lamp['heading'] = round(compass(direction), 1) % 360
         self.plan.attach(model, lamp, 'wall', point, out=[round(float(x), 4) for x in direction])
-        self.counts[what, model.key] += 1
+        self.counts[what, model.uid] += 1
         return True
 
     def over_doors(self):
@@ -671,7 +675,7 @@ class Likely:
             roof = model.levels(place - out * .8)
             top = float(roof.max()) if len(roof) else float(model.high[2])
             height = top - .9 if row.get('height') is None else float(row['height'])
-            if 2 <= height <= top - .5 and all(np.linalg.norm(a - [*place, height]) >= min(every * .45, 4) for a in self.plan.taken[model.key]):
+            if 2 <= height <= top - .5 and all(np.linalg.norm(a - [*place, height]) >= min(every * .45, 4) for a in self.plan.taken[model.uid]):
                 self.put(model, place, out, height, row['fixtures'][k % len(row['fixtures'])], 'row', row.get('tilt'))
 
     def on_dark_walls(self, every):
